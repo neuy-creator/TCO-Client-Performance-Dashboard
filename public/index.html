@@ -608,10 +608,16 @@ function init(){
     brand=lockedBrand;
   }else{
     // Determine the most recent month across all data
-    const latestMonth=[...new Set(RAW_ORGANIC.map(r=>r.month))].sort().reverse()[0];
-    const brandsInLatest=new Set(RAW_ORGANIC.filter(r=>r.month===latestMonth).map(r=>r.brand));
-    const ongoing=allBrands.filter(b=>brandsInLatest.has(b));
-    const expired=allBrands.filter(b=>!brandsInLatest.has(b));
+    // A brand stays Ongoing while its data is up to date. Data for month M is due by the 15th of month M+1:
+    // up to the 15th, last month's data is not yet required; from the 16th, a brand without last month's data is Expired.
+    const _now=new Date();let _cy=_now.getFullYear(),_cm=_now.getMonth()+1-(_now.getDate()<=15?2:1);
+    while(_cm<1){_cm+=12;_cy--;}
+    const cutoffMonth=_cy+'-'+String(_cm).padStart(2,'0');
+    const lastMonthOf={};
+    RAW_ORGANIC.forEach(r=>{if(!lastMonthOf[r.brand]||r.month>lastMonthOf[r.brand])lastMonthOf[r.brand]=r.month;});
+    let ongoing=allBrands.filter(b=>(lastMonthOf[b]||'')>=cutoffMonth);
+    if(!ongoing.length){const latestMonth=[...new Set(RAW_ORGANIC.map(r=>r.month))].sort().reverse()[0];ongoing=allBrands.filter(b=>lastMonthOf[b]===latestMonth);}
+    const expired=allBrands.filter(b=>!ongoing.includes(b));
     // Ongoing group
     const grpOn=document.createElement('optgroup');grpOn.label='● Ongoing';
     ongoing.forEach(b=>{const o=document.createElement('option');o.value=b;o.textContent=b;grpOn.appendChild(o);});
