@@ -258,7 +258,7 @@ tr:hover td{background:rgba(118,92,255,.04)}
       <div class="chart-row c-1">
         <div class="chart-box">
           <div class="ct">Engagement Rate — FB vs IG</div>
-          <div class="cs">Monthly ER% by platform</div>
+          <div class="cs">Monthly ER% = engagement ÷ reach × 100</div>
           <div class="cw" style="height:165px"><canvas id="cER"></canvas></div>
         </div>
       </div>
@@ -299,16 +299,16 @@ tr:hover td{background:rgba(118,92,255,.04)}
       </div>
       <div class="chart-row c-1">
         <div class="chart-box">
-          <div class="ct">Total Engagement — Organic vs Boosted</div>
-          <div class="cs" id="csEngSplit">Monthly engagement split by content type</div>
+          <div class="ct" id="ctEngSplit">Top Post Engagement — Organic vs Boosted</div>
+          <div class="cs" id="csEngSplit">Engagement of the top post per content type, by month</div>
           <div class="cw" style="height:170px"><canvas id="cEngSplit"></canvas></div>
           <div class="disc" id="discEngSplit"></div>
         </div>
       </div>
       <div class="chart-row c-1">
         <div class="chart-box">
-          <div class="ct">Organic vs Boosted — Reach by Month</div>
-          <div class="cs" id="csOvB">Total reach split by content type</div>
+          <div class="ct" id="ctOvB">Top Post Reach — Organic vs Boosted</div>
+          <div class="cs" id="csOvB">Reach of the top post per content type, by month</div>
           <div class="cw" style="height:165px"><canvas id="cOvB"></canvas></div>
         </div>
       </div>
@@ -402,14 +402,14 @@ tr:hover td{background:rgba(118,92,255,.04)}
         </div>
         <div class="chart-box">
           <div class="ct">Avg ER% — Your Brand vs Industry</div>
-          <div class="cs">Average monthly engagement rate % (FB &amp; IG)</div>
+          <div class="cs">Engagement rate % for the period (total engagement ÷ total reach)</div>
           <div class="cw" style="height:210px"><canvas id="cBmEngER"></canvas></div>
         </div>
       </div>
       <div class="chart-row c-1">
         <div class="chart-box">
           <div class="ct">Brand Summary — Cumulative Totals</div>
-          <div class="cs" id="bmSummaryDesc">Cumulative performance · tracking period shown on each metric card</div>
+          <div class="cs" id="bmSummaryDesc">Cumulative performance · follower growth = net change since the month before the period starts</div>
           <div id="bmSummaryContent" style="margin-top:10px"></div>
         </div>
       </div>
@@ -459,7 +459,21 @@ let _PDF_FONT_SCALE=1;
 // ── HELPERS ───────────────────────────────────────────────────
 const sum  = a=>a.filter(v=>v!=null&&!isNaN(v)).reduce((x,y)=>x+y,0);
 const avg  = a=>{const v=a.filter(v=>v!=null&&!isNaN(v));return v.length?v.reduce((x,y)=>x+y,0)/v.length:0;};
-const erV  = r=>r.er_pct!=null?r.er_pct*(r.er_pct<10?100:1):null;
+// Monthly ER% = engagement / reach x 100 (same unit for every month). Falls back to the sheet's ER% (already in % points).
+const erV  = r=>(r.reach>0&&r.engagements!=null)?r.engagements/r.reach*100:(r.er_pct!=null?r.er_pct:null);
+// Followers for a brand/platform in the selected period: latest month, net change since the month before the period starts
+function follNet(b,plat){
+  const pM=filterPd(getMonths(b));
+  const rs=RAW_ORGANIC.filter(r=>r.brand===b&&r.platform===plat&&r.followers!=null).sort((x,y)=>x.month>y.month?1:-1);
+  const inP=rs.filter(r=>pM.includes(r.month));
+  if(!inP.length)return null;
+  const latest=inP[inP.length-1];
+  let base=null;rs.forEach(r=>{if(pM.length&&r.month<pM[0])base=r;});
+  const first=!base; if(!base)base=inP[0];
+  return {latest,base,first,delta:latest.followers-base.followers,same:base.month===latest.month};
+}
+// Period ER% = total engagement / total reach x 100 (never an average of monthly ER%)
+const erTot= rows=>{const rc=sum(rows.map(r=>r.reach)),en=sum(rows.map(r=>r.engagements));return rc>0?en/rc*100:null;};
 function fmt(n,dp=0){if(n==null||isNaN(n))return'–';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n.toFixed(dp);}
 function fmtFull(n){if(n==null||isNaN(n))return'–';return Math.round(n).toLocaleString('en-US');}
 function fmtP(n){return(n==null||isNaN(n))?'–':n.toFixed(2)+'%';}
@@ -718,52 +732,46 @@ function renderOV(){
   const cmpNote=document.getElementById('kpiCmpNote');
   if(cmpNote){
     if(prevPM.length>0){
-      cmpNote.textContent=`▲▼ Growth rates vs ${fmtM(prevPM[0])} – ${fmtM(prevPM[prevPM.length-1])} (previous ${prevPM.length}-month period)`;
+      cmpNote.textContent=`▲▼ Change vs ${fmtM(prevPM[0])} – ${fmtM(prevPM[prevPM.length-1])} (previous ${prevPM.length}-month period) · compared on monthly averages`+(prevPM.length!==pM.length?` because the periods differ in length (${pM.length} vs ${prevPM.length} months)`:'')+'. Followers show net change; ER% is total engagement ÷ total reach.';
     } else {
       cmpNote.textContent='Select a period to see growth rates vs the previous equivalent period.';
     }
   }
 
-  // badge helper: % change vs prev
-  function gBadge(curr,prev){
-    if(prevPM.length===0||prev==null||prev===0)return '';
-    const pct=(curr-prev)/Math.abs(prev)*100;
+  // badge helper: % change vs previous period, compared on MONTHLY AVERAGES (the two periods can differ in length)
+  const nCur=Math.max(pM.length,1), nPrev=Math.max(prevPM.length,1);
+  function gBadge(curr,prev,perMonth=true){
+    if(prevPM.length===0||prev==null||prev===0||curr==null)return '';
+    const c=perMonth?curr/nCur:curr, p=perMonth?prev/nPrev:prev;
+    const pct=(c-p)/Math.abs(p)*100;
     const up=pct>=0;
     return `<span class="kpi-badge ${up?'badge-up':'badge-dn'}">${up?'▲':'▼'} ${Math.abs(pct).toFixed(1)}%</span>`;
   }
   function kpiCard(lbl,valHtml,badge,sub){
     return `<div class="pkpi"><div class="pkpi-lbl">${lbl}</div><div class="pkpi-val">${valHtml}${badge}</div><div class="pkpi-sub">${sub}</div></div>`;
   }
-
-  const fbFoll=fb.map(r=>r.followers).filter(v=>v!=null);
-  const prevFbFoll=prevFb.map(r=>r.followers).filter(v=>v!=null);
-  const fbFollV=fbFoll.length?Math.max(...fbFoll):0;
-  const prevFbFollV=prevFbFoll.length?Math.max(...prevFbFoll):0;
-  const fbReach=sum(fb.map(r=>r.reach)),prevFbReach=sum(prevFb.map(r=>r.reach));
-  const fbImp=sum(fb.map(r=>r.impressions||0)),prevFbImp=sum(prevFb.map(r=>r.impressions||0));
-  const fbEng=sum(fb.map(r=>r.engagements)),prevFbEng=sum(prevFb.map(r=>r.engagements));
-  const fbER=avg(fb.map(erV)),prevFbER=avg(prevFb.map(erV));
-  document.getElementById('kpiFB').innerHTML=
-    kpiCard('Followers',`<span class="fb-col">${fmtFull(fbFollV)}</span>`,gBadge(fbFollV,prevFbFollV),pDesc)+
-    kpiCard('Total Reach',`<span class="fb-col">${fmtFull(fbReach)}</span>`,gBadge(fbReach,prevFbReach),pDesc)+
-    kpiCard('Impressions',`<span class="fb-col">${fmtFull(fbImp)}</span>`,gBadge(fbImp,prevFbImp),pDesc)+
-    kpiCard('Engagements',`<span class="fb-col">${fmtFull(fbEng)}</span>`,gBadge(fbEng,prevFbEng),pDesc)+
-    kpiCard('Avg ER%',`<span class="fb-col">${fmtP(fbER)}</span>`,gBadge(fbER,prevFbER),pDesc);
-
-  const igFoll=ig.map(r=>r.followers).filter(v=>v!=null);
-  const prevIgFoll=prevIg.map(r=>r.followers).filter(v=>v!=null);
-  const igFollV=igFoll.length?Math.max(...igFoll):0;
-  const prevIgFollV=prevIgFoll.length?Math.max(...prevIgFoll):0;
-  const igReach=sum(ig.map(r=>r.reach)),prevIgReach=sum(prevIg.map(r=>r.reach));
-  const igImp=sum(ig.map(r=>r.impressions||0)),prevIgImp=sum(prevIg.map(r=>r.impressions||0));
-  const igEng=sum(ig.map(r=>r.engagements)),prevIgEng=sum(prevIg.map(r=>r.engagements));
-  const igER=avg(ig.map(erV)),prevIgER=avg(prevIg.map(erV));
-  document.getElementById('kpiIG').innerHTML=
-    kpiCard('Followers',`<span class="ig-col">${fmtFull(igFollV)}</span>`,gBadge(igFollV,prevIgFollV),pDesc)+
-    kpiCard('Total Reach',`<span class="ig-col">${fmtFull(igReach)}</span>`,gBadge(igReach,prevIgReach),pDesc)+
-    kpiCard('Impressions',`<span class="ig-col">${fmtFull(igImp)}</span>`,gBadge(igImp,prevIgImp),pDesc)+
-    kpiCard('Engagements',`<span class="ig-col">${fmtFull(igEng)}</span>`,gBadge(igEng,prevIgEng),pDesc)+
-    kpiCard('Avg ER%',`<span class="ig-col">${fmtP(igER)}</span>`,gBadge(igER,prevIgER),pDesc);
+  // Followers: latest month in the period, with net change since the month before the period starts
+  function follCard(plat,cls){
+    const f=follNet(brand,plat);
+    if(!f)return kpiCard('Followers',`<span class="${cls}">–</span>`,'','No follower data in this period');
+    const basisTxt=`net change since ${fmtM(f.base.month)}`+(f.first?' (first month)':'');
+    const badge=f.same?'':`<span class="kpi-badge ${f.delta>=0?'badge-up':'badge-dn'}">${f.delta>=0?'+':'−'}${fmtFull(Math.abs(f.delta))}</span>`;
+    return kpiCard('Followers',`<span class="${cls}">${fmtFull(f.latest.followers)}</span>`,badge,`Latest: ${fmtM(f.latest.month)} · ${basisTxt}`);
+  }
+  const erSub=`Total engagement ÷ total reach · ${lbl}`;
+  function platKpi(plat,cls,cur,prv){
+    const reach=sum(cur.map(r=>r.reach)),prevReach=sum(prv.map(r=>r.reach));
+    const imp=sum(cur.map(r=>r.impressions||0)),prevImp=sum(prv.map(r=>r.impressions||0));
+    const eng=sum(cur.map(r=>r.engagements)),prevEng=sum(prv.map(r=>r.engagements));
+    const er=erTot(cur),prevER=erTot(prv);
+    return follCard(plat,cls)+
+      kpiCard('Total Reach',`<span class="${cls}">${fmtFull(reach)}</span>`,gBadge(reach,prevReach),pDesc)+
+      kpiCard('Impressions',`<span class="${cls}">${fmtFull(imp)}</span>`,gBadge(imp,prevImp),pDesc)+
+      kpiCard('Engagements',`<span class="${cls}">${fmtFull(eng)}</span>`,gBadge(eng,prevEng),pDesc)+
+      kpiCard('Avg ER%',`<span class="${cls}">${fmtP(er)}</span>`,gBadge(er,prevER,false),erSub);
+  }
+  document.getElementById('kpiFB').innerHTML=platKpi('Facebook','fb-col',fb,prevFb);
+  document.getElementById('kpiIG').innerHTML=platKpi('Instagram','ig-col',ig,prevIg);
 
   // Reach trend
   {const e=document.getElementById('csReachOV');if(e)e.textContent=(periodFrom==='all'&&periodTo==='all')?'Monthly reach across all periods':'Monthly reach · '+lbl;}
@@ -780,7 +788,7 @@ function renderOV(){
   CC['cER']=new Chart(document.getElementById('cER'),{type:'line',data:{labels:pM.map(fmtM),datasets:[
     {label:'FB ER%',data:pM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r?erV(r):null;}),borderColor:'#4a7fe8',fill:false,tension:.4,pointRadius:4,borderWidth:2,spanGaps:true},
     {label:'IG ER%',data:pM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Instagram');return r?erV(r):null;}),borderColor:'#E1306C',fill:false,tension:.4,pointRadius:4,borderWidth:2,spanGaps:true}
-  ]},options:mxo(C,{interaction:{mode:'index',intersect:false},scales:{y:{ticks:{callback:v=>v.toFixed(2)+'%',color:tickC(),font:{size:10}}}}})});
+  ]},options:mxo(C,{interaction:{mode:'index',intersect:false},scales:{y:{beginAtZero:true,grace:'10%',ticks:{callback:v=>(+v.toFixed(1))+'%',color:tickC(),font:{size:10}}}}})});
 
   // Follower growth with bar labels
   dc('cFoll');
@@ -829,15 +837,17 @@ function renderMO(){
     const allHaveBoosted=hasBoosted&&monthsWithBoosted.length===cMonths.length;
     const orgEngData=cMonths.map(m=>sum(cRows.filter(r=>r.month===m&&r.type==='Organic').map(r=>r.engagement||0)));
     const bstEngData=cMonths.map(m=>sum(cRows.filter(r=>r.month===m&&r.type==='Boosted').map(r=>r.engagement||0)));
-    document.getElementById('csEngSplit').textContent='Monthly engagement — Organic vs Boosted';
+    document.getElementById('ctEngSplit').textContent=hasBoosted?'Top Post Engagement — Organic vs Boosted':'Top Post Engagement — Organic';
+    document.getElementById('csEngSplit').textContent='Engagement of the top post per content type (not total page engagement)';
     const engDatasets=[{label:'Organic',data:orgEngData,backgroundColor:'rgba(37,236,155,.45)',borderColor:'#25EC9B',borderWidth:1,borderRadius:3}];
     if(hasBoosted) engDatasets.push({label:'Boosted',data:bstEngData,backgroundColor:'rgba(118,92,255,.5)',borderColor:'#765CFF',borderWidth:1,borderRadius:3});
     CC['cEngSplit']=new Chart(document.getElementById('cEngSplit'),{type:'bar',data:{labels:cMonths.map(fmtM),datasets:engDatasets},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true}});
-    const discTxt=!hasBoosted?'No boosted content data available for this brand.':(!allHaveBoosted?`Note: Boosted content not present in every month (${cMonths.filter(m=>!monthsWithBoosted.includes(m)).map(fmtM).join(', ')}).`:'');
+    const discTxt=!hasBoosted?'No boosted posts in this period — only organic top posts are shown.':(!allHaveBoosted?`Note: Boosted content not present in every month (${cMonths.filter(m=>!monthsWithBoosted.includes(m)).map(fmtM).join(', ')}).`:'');
     document.getElementById('discEngSplit').textContent=discTxt;
     document.getElementById('discEngSplit').style.display=discTxt?'block':'none';
   } else {
     // Fallback: FB vs IG total engagement from organic data
+    document.getElementById('ctEngSplit').textContent='Total Engagement — Facebook vs Instagram';
     document.getElementById('csEngSplit').textContent='Monthly total engagement — Facebook vs Instagram';
     document.getElementById('discEngSplit').style.display='none';
     CC['cEngSplit']=new Chart(document.getElementById('cEngSplit'),{type:'bar',data:{labels:months.map(fmtM),datasets:[
@@ -854,12 +864,14 @@ function renderMO(){
     const orgTotal=cRows.filter(r=>r.type==='Organic').length;
     const boostTotal=cRows.filter(r=>r.type==='Boosted').length;
     const hasBst=cRows.some(r=>r.type==='Boosted');
-    document.getElementById('csOvB').textContent=`Reach split by content type — ${orgTotal} organic and ${boostTotal} boosted posts tracked`;
+    document.getElementById('ctOvB').textContent=hasBst?'Top Post Reach — Organic vs Boosted':'Top Post Reach — Organic';
+    document.getElementById('csOvB').textContent=`Reach of the top post per content type — ${orgTotal} organic and ${boostTotal} boosted posts tracked`+(hasBst?'':' (no boosted posts in this period)');
     const rchDatasets=[{label:'Organic',data:orgRchData,backgroundColor:'rgba(37,236,155,.4)',borderColor:'#25EC9B',borderWidth:1,borderRadius:3}];
     if(hasBst) rchDatasets.push({label:'Boosted',data:bstRchData,backgroundColor:'rgba(118,92,255,.45)',borderColor:'#765CFF',borderWidth:1,borderRadius:3});
     CC['cOvB']=new Chart(document.getElementById('cOvB'),{type:'bar',data:{labels:cMonths.map(fmtM),datasets:rchDatasets},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true}});
   } else {
     // Fallback: FB vs IG total reach from organic data
+    document.getElementById('ctOvB').textContent='Total Reach — Facebook vs Instagram';
     document.getElementById('csOvB').textContent='Monthly total reach — Facebook vs Instagram';
     CC['cOvB']=new Chart(document.getElementById('cOvB'),{type:'bar',data:{labels:months.map(fmtM),datasets:[
       {label:'Facebook',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r?r.reach:null;}),backgroundColor:'rgba(74,127,232,.5)',borderColor:'#4a7fe8',borderWidth:1,borderRadius:3},
@@ -911,11 +923,18 @@ function renderCB(){
   function renderCatEngBar(canvasId, rows){
     dc(canvasId);
     const el=document.getElementById(canvasId);
-    if(!rows.length){el.parentElement.innerHTML='<div class="no-data" style="height:220px;display:flex;align-items:center;justify-content:center">No data</div>';return;}
+    function noData(msg){
+      el.style.display='none';
+      let n=el.parentElement.querySelector('.no-data-note');
+      if(!n){n=document.createElement('div');n.className='no-data no-data-note';n.style.cssText='height:100%;min-height:120px;align-items:center;justify-content:center;text-align:center;padding:12px';el.parentElement.appendChild(n);}
+      n.textContent=msg;n.style.display='flex';
+    }
+    {const n=el.parentElement.querySelector('.no-data-note');if(n)n.style.display='none';el.style.display='';}
+    if(!rows.length){noData(canvasId==='cCatEng_boost'?'No boosted posts in this period.':'No organic posts in this period.');return;}
     const ce={};
     rows.forEach(r=>{if(r.category&&r.engagement!=null&&r.engagement>0){ce[r.category]=ce[r.category]||{s:0,n:0};ce[r.category].s+=Number(r.engagement);ce[r.category].n++;}});
     const cek=Object.keys(ce).sort((a,b)=>ce[b].s/ce[b].n-ce[a].s/ce[a].n);
-    if(!cek.length){el.parentElement.innerHTML='<div class="no-data" style="height:220px;display:flex;align-items:center;justify-content:center">No engagement data</div>';return;}
+    if(!cek.length){noData('No engagement data in this period.');return;}
     CC[canvasId]=new Chart(el,{type:'bar',
       data:{labels:cek,datasets:[{label:'Avg Engagement',data:cek.map(k=>Math.round(ce[k].s/ce[k].n)),backgroundColor:CAT_COLORS.slice(0,cek.length),borderWidth:0,borderRadius:4}]},
       options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:C.plugins.tooltip},
@@ -973,10 +992,11 @@ function renderBM(){
   function iA(metric,plat){return avg(indBrands.map(b=>avg(indRows.filter(r=>r.brand===b&&r.platform===plat).map(r=>r[metric]).filter(v=>v!=null))).filter(v=>v>0));}
   function bA(metric,plat){return avg(brandRows.filter(r=>r.platform===plat).map(r=>r[metric]).filter(v=>v!=null));}
 
-  const bFBER=avg(brandRows.filter(r=>r.platform==='Facebook').map(erV).filter(v=>v!=null));
-  const bIGER=avg(brandRows.filter(r=>r.platform==='Instagram').map(erV).filter(v=>v!=null));
-  const iFBER=avg(indRows.filter(r=>r.platform==='Facebook').map(erV).filter(v=>v!=null));
-  const iIGER=avg(indRows.filter(r=>r.platform==='Instagram').map(erV).filter(v=>v!=null));
+  // ER% = total engagement ÷ total reach for the period. Industry = average of each brand's period ER%.
+  const bFBER=erTot(brandRows.filter(r=>r.platform==='Facebook'))??0;
+  const bIGER=erTot(brandRows.filter(r=>r.platform==='Instagram'))??0;
+  function indER(plat){return avg(indBrands.map(b=>erTot(indRows.filter(r=>r.brand===b&&r.platform===plat))).filter(v=>v!=null));}
+  const iFBER=indER('Facebook'),iIGER=indER('Instagram');
   const fbERDiff=bFBER-iFBER;
   const igERDiff=bIGER-iIGER;
 
@@ -1000,8 +1020,9 @@ function renderBM(){
       const bmBR2=RAW_ORGANIC.filter(r=>r.brand===brand&&inPd(r.month));
       const bmFBR2s=bmBR2.filter(r=>r.platform==='Facebook').sort((a,b)=>a.month>b.month?1:-1);
       const bmIGR2s=bmBR2.filter(r=>r.platform==='Instagram').sort((a,b)=>a.month>b.month?1:-1);
-      const bmFBFolG2=bmFBR2s.length>=2?(bmFBR2s[bmFBR2s.length-1].followers||0)-(bmFBR2s[0].followers||0):null;
-      const bmIGFolG2=bmIGR2s.length>=2?(bmIGR2s[bmIGR2s.length-1].followers||0)-(bmIGR2s[0].followers||0):null;
+      const _ff2=follNet(brand,'Facebook'),_fi2=follNet(brand,'Instagram');
+      const bmFBFolG2=_ff2&&!_ff2.same?_ff2.delta:null;
+      const bmIGFolG2=_fi2&&!_fi2.same?_fi2.delta:null;
       const bmFBRchTot=sum(bmFBR2s.map(r=>r.reach||0));
       const bmIGRchTot=sum(bmIGR2s.map(r=>r.reach||0));
       const bmFBEngTot=sum(bmFBR2s.map(r=>r.engagements||0));
@@ -1030,18 +1051,20 @@ function renderBM(){
   document.querySelectorAll('#panel-bm .chart-row.c-1,#panel-bm .chart-row.c-2').forEach(el=>el.style.display='');
   if(bmPosCards)bmPosCards.style.display='';
 
-  // Position cards (only ER comparison — no rank)
-  document.getElementById('bmPosCards').innerHTML=`
-    <div class="bm-pos">
-      <div class="bm-pos-val" style="color:${fbERDiff>=0?'var(--mint)':'var(--red)'}">${fbERDiff>=0?'▲':'▼'} ${Math.abs(fbERDiff).toFixed(2)}%</div>
-      <div class="bm-pos-lbl">FB ER vs Industry Avg</div>
-      <div class="bm-pos-sub">Industry avg: ${iFBER.toFixed(2)}% · Yours: ${bFBER.toFixed(2)}%</div>
-    </div>
-    <div class="bm-pos">
-      <div class="bm-pos-val" style="color:${igERDiff>=0?'var(--mint)':'var(--red)'}">${igERDiff>=0?'▲':'▼'} ${Math.abs(igERDiff).toFixed(2)}%</div>
-      <div class="bm-pos-lbl">IG ER vs Industry Avg</div>
-      <div class="bm-pos-sub">Industry avg: ${iIGER.toFixed(2)}% · Yours: ${bIGER.toFixed(2)}%</div>
+  // Position cards (only ER comparison — no rank). A higher ER% on very low reach is NOT shown as a positive (green) result.
+  const lowReach=plat=>{const iR=iA('reach',plat);return iR>0&&bA('reach',plat)<0.5*iR;};
+  function posCard(plat,short,diff,bER,iER){
+    const low=lowReach(plat);
+    const caution=diff>0&&low;
+    const color=diff<0?'var(--red)':(caution?'var(--orange)':'var(--mint)');
+    return `<div class="bm-pos">
+      <div class="bm-pos-val" style="color:${color}">${diff>=0?'▲':'▼'} ${Math.abs(diff).toFixed(2)}%</div>
+      <div class="bm-pos-lbl">${short} ER vs Industry Avg</div>
+      <div class="bm-pos-sub">Industry avg: ${iER.toFixed(2)}% · Yours: ${bER.toFixed(2)}% (total engagement ÷ total reach)</div>
+      ${caution?`<div class="bm-pos-sub" style="color:var(--orange);font-weight:600;margin-top:4px">⚠ Higher ER% comes from low reach (below half the industry average), not stronger performance.</div>`:''}
     </div>`;
+  }
+  document.getElementById('bmPosCards').innerHTML=posCard('Facebook','FB',fbERDiff,bFBER,iFBER)+posCard('Instagram','IG',igERDiff,bIGER,iIGER);
 
   // Reach chart
   dc('cBmReach');
@@ -1062,7 +1085,7 @@ function renderBM(){
   CC['cBmEngER']=new Chart(document.getElementById('cBmEngER'),{type:'bar',data:{labels:['FB Avg ER%','IG Avg ER%'],datasets:[
     {label:'Your Brand',data:[bFBER,bIGER],backgroundColor:'rgba(118,92,255,.65)',borderColor:'#765CFF',borderWidth:1,borderRadius:5},
     {label:ind+' Average',data:[iFBER,iIGER],backgroundColor:'rgba(37,236,155,.38)',borderColor:'#25EC9B',borderWidth:1,borderRadius:5}
-  ]},options:{...mxo(C,{layout:{padding:{top:22}},scales:{y:{ticks:{callback:v=>v.toFixed(2)+'%',color:tickC(),font:{size:10}}}}}),_barLabels:true,_barLabelNoPrefix:true}});
+  ]},options:{...mxo(C,{layout:{padding:{top:22}},scales:{y:{beginAtZero:true,grace:'10%',ticks:{callback:v=>(+v.toFixed(1))+'%',color:tickC(),font:{size:10}}}}}),_barLabels:true,_barLabelNoPrefix:true}});
 
   // Brand summary — always calculated from RAW_ORGANIC, no dependency on RAW_SUMMARY
   {
@@ -1075,8 +1098,9 @@ function renderBM(){
     const bmBR=RAW_ORGANIC.filter(r=>r.brand===brand&&inPd(r.month));
     const bmFBRows=bmBR.filter(r=>r.platform==='Facebook').sort((a,b)=>a.month>b.month?1:-1);
     const bmIGRows=bmBR.filter(r=>r.platform==='Instagram').sort((a,b)=>a.month>b.month?1:-1);
-    const bmFBFolGrowth=bmFBRows.length>=2?(bmFBRows[bmFBRows.length-1].followers||0)-(bmFBRows[0].followers||0):null;
-    const bmIGFolGrowth=bmIGRows.length>=2?(bmIGRows[bmIGRows.length-1].followers||0)-(bmIGRows[0].followers||0):null;
+    const _ff=follNet(brand,'Facebook'),_fi=follNet(brand,'Instagram');
+    const bmFBFolGrowth=_ff&&!_ff.same?_ff.delta:null;
+    const bmIGFolGrowth=_fi&&!_fi.same?_fi.delta:null;
     const bmFBReach=sum(bmFBRows.map(r=>r.reach||0));
     const bmIGReach=sum(bmIGRows.map(r=>r.reach||0));
     const bmFBEng=sum(bmFBRows.map(r=>r.engagements||0));
@@ -1111,20 +1135,23 @@ function generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGE
 
   // ── Brand-level metrics ──────────────────────────────────────
   const bFBReach=bA('reach','Facebook'),bIGReach=bA('reach','Instagram');
-  const bFBEng=bA('engagements','Facebook'),bIGEng=bA('engagements','Instagram');
 
-  // Reach trend — last 3 months
-  const recent3=allM.slice(-3);
-  const fbReach3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Facebook');return r?r.reach:null;}).filter(v=>v!=null);
-  const igReach3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Instagram');return r?r.reach:null;}).filter(v=>v!=null);
-  const fbGrowing=fbReach3.length>=2&&fbReach3[fbReach3.length-1]>fbReach3[0];
-  const igGrowing=igReach3.length>=2&&igReach3[igReach3.length-1]>igReach3[0];
-
-  // ER trend — last 3 months
-  const fbER3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Facebook');return r?erV(r):null;}).filter(v=>v!=null);
-  const igER3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Instagram');return r?erV(r):null;}).filter(v=>v!=null);
-  const fbERGrowing=fbER3.length>=2&&fbER3[fbER3.length-1]>fbER3[0];
-  const igERGrowing=igER3.length>=2&&igER3[igER3.length-1]>igER3[0];
+  // Trend = second half of the selected period vs the first half (average per month). Within ±5% = steady.
+  const series=(plat,fn)=>allM.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform===plat);return r?fn(r):null;}).filter(v=>v!=null);
+  function dirOf(v){
+    if(v.length<2)return {dir:'flat',n:v.length};
+    const n=Math.floor(v.length/2);
+    const last=avg(v.slice(-n)),prev=avg(v.slice(0,n));
+    const ch=prev===0?(last>0?1:0):(last-prev)/prev;
+    return {dir:ch>0.05?'up':(ch<-0.05?'down':'flat'),n};
+  }
+  const fbRD=dirOf(series('Facebook',r=>r.reach)),igRD=dirOf(series('Instagram',r=>r.reach));
+  const fbED=dirOf(series('Facebook',r=>r.engagements)),igED=dirOf(series('Instagram',r=>r.engagements));
+  const fbERD=dirOf(series('Facebook',erV)),igERD=dirOf(series('Instagram',erV));
+  const tWord={up:'upward',down:'downward',flat:'steady'};
+  const tColor={up:'var(--mint)',down:'var(--orange)',flat:'var(--dim)'};
+  const tSpan=d=>`<strong style="color:${tColor[d]}">${tWord[d]}</strong>`;
+  const winTxt=d=>d.n>=1?'(second half of the period vs the first half)':'(not enough months to show a trend)';
 
   // Best platform by ER
   const fbLeadsER=bFBER>=bIGER;
@@ -1138,25 +1165,39 @@ function generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGE
   const topFormat=Object.entries(brandPT).sort((a,b)=>b[1].s/b[1].n-a[1].s/a[1].n)[0]?.[0];
 
   // ── Insight 1: Reach & Audience ────────────────────────────
-  const reachColor=fbGrowing||igGrowing?'var(--mint)':'var(--orange)';
+  const rWord={up:'rising',down:'falling',flat:'steady'};
+  const reachTitle=fbRD.dir===igRD.dir
+    ?{up:'Reach growing on both platforms',down:'Reach declining on both platforms',flat:'Reach steady on both platforms'}[fbRD.dir]
+    :`Facebook reach ${rWord[fbRD.dir]}, Instagram reach ${rWord[igRD.dir]}`;
+  const reachColor=(fbRD.dir==='up'&&igRD.dir==='up')?'var(--mint)':((fbRD.dir==='down'&&igRD.dir==='down')?'var(--orange)':'var(--yellow)');
   const ins1=`<div class="insight-card">
     <div class="ins-label" style="color:${reachColor}">01 · Reach & Audience Performance</div>
-    <div class="ins-title">${brand} — ${fbGrowing&&igGrowing?'Reach growing on both platforms':fbGrowing?'Facebook reach trending up':'Instagram reach trending up' }${!fbGrowing&&!igGrowing?' — Reach softening across both platforms':''}</div>
+    <div class="ins-title">${brand} — ${reachTitle}</div>
     <div class="ins-body">
-      Facebook average monthly reach is <strong>${fmtFull(Math.round(bFBReach))}</strong> with a ${fbGrowing?'<strong style="color:var(--mint)">upward</strong>':'<strong style="color:var(--orange)">softening</strong>'} trend over the last ${fbReach3.length} months.
-      Instagram average monthly reach is <strong>${fmtFull(Math.round(bIGReach))}</strong> with a ${igGrowing?'<strong style="color:var(--mint)">upward</strong>':'<strong style="color:var(--orange)">softening</strong>'} trend over the last ${igReach3.length} months.
-      ${bFBReach>bIGReach?`Facebook is the stronger reach channel, delivering <strong>${((bFBReach/bIGReach-1)*100).toFixed(0)}% more reach</strong> than Instagram on average.`:`Instagram is delivering comparable or stronger reach relative to Facebook for this brand.`}
+      Facebook average monthly reach is <strong>${fmtFull(Math.round(bFBReach))}</strong> with a ${tSpan(fbRD.dir)} trend ${winTxt(fbRD)}.
+      Instagram average monthly reach is <strong>${fmtFull(Math.round(bIGReach))}</strong> with a ${tSpan(igRD.dir)} trend ${winTxt(igRD)}.
+      ${bIGReach>0&&bFBReach>bIGReach?`Facebook is the stronger reach channel, delivering <strong>${((bFBReach/bIGReach-1)*100).toFixed(0)}% more reach</strong> than Instagram on average.`:(bFBReach>0&&bIGReach>bFBReach?`Instagram is the stronger reach channel, delivering <strong>${((bIGReach/bFBReach-1)*100).toFixed(0)}% more reach</strong> than Facebook on average.`:'')}
     </div>
   </div>`;
 
   // ── Insight 2: Engagement & Content ────────────────────────
-  const engColor=fbERGrowing||igERGrowing?'var(--purple2)':'var(--yellow)';
+  // A rising ER% only counts as "trending up" when engagement itself is growing; if reach fell, say so.
+  function erNote(erD,engD,reachD){
+    if(erD==='up'&&reachD==='down')return '<span style="color:var(--orange)">higher mainly because reach fell, not because engagement grew</span>';
+    if(erD==='up'&&engD!=='up')return '<span style="color:var(--orange)">rising, but engagement itself is not growing</span>';
+    if(erD==='up')return '<span style="color:var(--mint)">trending up, with engagement growing too</span>';
+    if(erD==='down')return '<span style="color:var(--orange)">trending down</span>';
+    return '<span style="color:var(--dim)">steady</span>';
+  }
+  const trueUp=(erD,engD,reachD)=>erD==='up'&&engD==='up'&&reachD!=='down';
+  const engColor=(trueUp(fbERD.dir,fbED.dir,fbRD.dir)||trueUp(igERD.dir,igED.dir,igRD.dir))?'var(--purple2)':'var(--yellow)';
+  const hiER=fbLeadsER?bFBER:bIGER,loER=fbLeadsER?bIGER:bFBER;
   const ins2=`<div class="insight-card">
     <div class="ins-label" style="color:${engColor}">02 · Engagement & Content Performance</div>
-    <div class="ins-title">${fbLeadsER?'Facebook':'Instagram'} leads in engagement rate — ${brandTopCats.length?`top content: ${brandTopCats.slice(0,2).join(' & ')}`:'content data limited'}</div>
+    <div class="ins-title">${fbLeadsER?'Facebook':'Instagram'} has the higher engagement rate (${hiER.toFixed(2)}% vs ${loER.toFixed(2)}%) — ${brandTopCats.length?`top content: ${brandTopCats.slice(0,2).join(' & ')}`:'content data limited'}</div>
     <div class="ins-body">
-      Facebook average ER is <strong>${bFBER.toFixed(2)}%</strong> (${fbERGrowing?'<span style="color:var(--mint)">trending up</span>':'<span style="color:var(--orange)">trending down</span>'} over recent months).
-      Instagram average ER is <strong>${bIGER.toFixed(2)}%</strong> (${igERGrowing?'<span style="color:var(--mint)">trending up</span>':'<span style="color:var(--orange)">trending down</span>'} over recent months).
+      Facebook ER is <strong>${bFBER.toFixed(2)}%</strong> (total engagement ÷ total reach), ${erNote(fbERD.dir,fbED.dir,fbRD.dir)}.
+      Instagram ER is <strong>${bIGER.toFixed(2)}%</strong>, ${erNote(igERD.dir,igED.dir,igRD.dir)}.
       ${brandTopCats.length?`The highest-engaging content categories for ${brand} are <strong>${brandTopCats.join(', ')}</strong>.`:''}
       ${topFormat?`<strong>${topFormat}</strong> is the best-performing post format based on engagement.`:''}
     </div>
@@ -1164,12 +1205,14 @@ function generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGE
 
   // ── Insight 3: Next Steps ───────────────────────────────────
   const sugs=[];
-  if(!fbGrowing&&fbReach3.length>=2) sugs.push(`Facebook reach has softened over the last ${fbReach3.length} months. Review post frequency and consider boosting top organic content to recover reach.`);
-  if(!igGrowing&&igReach3.length>=2) sugs.push(`Instagram reach is declining. Increasing Reels output and collaborating with local creators or UGC can help expand reach organically.`);
+  if(fbRD.dir==='down') sugs.push(`Facebook reach has fallen across the selected period. Review post frequency and consider boosting top organic content to recover reach.`);
+  if(igRD.dir==='down') sugs.push(`Instagram reach is declining. Increasing Reels output and collaborating with local creators or UGC can help expand reach organically.`);
+  if(fbERD.dir==='up'&&fbRD.dir==='down') sugs.push(`Facebook ER% is higher mainly because reach is falling — recover reach first before reading this as stronger engagement.`);
+  if(igERD.dir==='up'&&igRD.dir==='down') sugs.push(`Instagram ER% is higher mainly because reach is falling — recover reach first before reading this as stronger engagement.`);
   if(bFBER<1) sugs.push(`Facebook ER% is below 1% — introducing interactive content formats (polls, questions, countdowns) can help lift engagement meaningfully.`);
   if(bIGER<1) sugs.push(`Instagram ER% is below 1% — Stories with stickers, Reels series, and collab posts are proven to increase interaction rates.`);
   if(brandTopCats.length) sugs.push(`Double down on <strong>${brandTopCats[0]}</strong> content — it consistently drives the highest engagement for ${brand}. Aim for at least 2 posts per month in this category.`);
-  if(bFBReach>bIGReach*3) sugs.push(`Instagram reach is significantly lower than Facebook. A dedicated IG content push — separate creative assets optimised for vertical formats — could help close the gap.`);
+  if(bIGReach>0&&bFBReach>bIGReach*3) sugs.push(`Instagram reach is significantly lower than Facebook. A dedicated IG content push — separate creative assets optimised for vertical formats — could help close the gap.`);
   if(!sugs.length) sugs.push(`Performance is consistent across key metrics. Focus on maintaining content cadence and continue the current mix — no critical gaps require urgent action at this stage.`);
 
   const ins3=`<div class="insight-card">
@@ -1185,6 +1228,9 @@ function generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGE
     const fbRchPct=iFBReach>0?((bFBReach-iFBReach)/iFBReach*100):0;
     const igRchPct=iIGReach>0?((bIGReach-iIGReach)/iIGReach*100):0;
     const fbERDiff=bFBER-iFBER,igERDiff=bIGER-iIGER;
+    const fbLow=iFBReach>0&&bFBReach<0.5*iFBReach, igLow=iIGReach>0&&bIGReach<0.5*iIGReach;
+    const farBelow=fbRchPct<-50||igRchPct<-50;
+    const lowReachER=(fbERDiff>0&&fbLow)||(igERDiff>0&&igLow);
     const indCe={};
     RAW_CONTENT.filter(r=>getInd(r.brand)===ind).forEach(r=>{
       if(r.category){indCe[r.category]=indCe[r.category]||{s:0,n:0};indCe[r.category].s+=(r.engagement||0);indCe[r.category].n++;}
@@ -1192,23 +1238,119 @@ function generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGE
     const indTopCats=Object.entries(indCe).sort((a,b)=>b[1].s/b[1].n-a[1].s/a[1].n).slice(0,3).map(([k])=>k);
     const overlapCats=indTopCats.filter(c=>brandTopCats.includes(c));
     const uniqueTopCats=brandTopCats.filter(c=>!indTopCats.includes(c));
-    const indColor=fbRchPct>=-10&&fbERDiff>=-0.2?'var(--mint)':'var(--orange)';
+    let indTitle,indColor;
+    if(farBelow||fbRchPct<-25||igRchPct<-25){indTitle='reach well below industry peers'+(lowReachER?' — higher ER% reflects low reach, not stronger performance':'');indColor='var(--orange)';}
+    else if(fbRchPct>=-10&&fbERDiff>=-0.2){indTitle='performing in line with or above peers';indColor='var(--mint)';}
+    else{indTitle='some gaps vs industry peers';indColor='var(--orange)';}
+    const erTxt=(plat,diff,base,low)=>`${plat} ER is <strong>${diff>=0?'+':''}${diff.toFixed(2)}%</strong> vs industry baseline of ${base.toFixed(2)}%${diff>0&&low?' — higher only because reach is far below the industry average, not stronger performance':''}.`;
     ins4=`<div class="insight-card">
       <div class="ins-label" style="color:${indColor}">04 · ${ind} Industry Position</div>
-      <div class="ins-title">${brand} vs ${ind} average — ${fbRchPct>=-10&&fbERDiff>=-0.2?'performing in line with or above peers':'some gaps vs industry peers'}</div>
+      <div class="ins-title">${brand} vs ${ind} average — ${indTitle}</div>
       <div class="ins-body">
         Facebook reach is <strong>${Math.abs(fbRchPct).toFixed(0)}% ${fbRchPct>=0?'above':'below'}</strong> the ${ind} average (${fmtFull(Math.round(bFBReach))} vs ${fmtFull(Math.round(iFBReach))}).
         Instagram reach is <strong>${Math.abs(igRchPct).toFixed(0)}% ${igRchPct>=0?'above':'below'}</strong> the ${ind} average (${fmtFull(Math.round(bIGReach))} vs ${fmtFull(Math.round(iIGReach))}).
-        FB ER is <strong>${fbERDiff>=0?'+':''}${fbERDiff.toFixed(2)}%</strong> vs industry baseline of ${iFBER.toFixed(2)}%.
-        IG ER is <strong>${igERDiff>=0?'+':''}${igERDiff.toFixed(2)}%</strong> vs industry baseline of ${iIGER.toFixed(2)}%.
+        ${erTxt('FB',fbERDiff,iFBER,fbLow)}
+        ${erTxt('IG',igERDiff,iIGER,igLow)}
         ${indTopCats.length?`Top-performing content categories across ${ind}: <strong>${indTopCats.join(', ')}</strong>.`:''}
         ${overlapCats.length?`${brand} is already leveraging <strong>${overlapCats.join(', ')}</strong> — aligned with what drives engagement across the industry.`:''}
-        ${uniqueTopCats.length?`${brand}'s unique top categories — <strong>${uniqueTopCats.join(', ')}</strong> — are not the norm across ${ind}, which could be a differentiation advantage.`:''}
+        ${(uniqueTopCats.length&&!farBelow&&fbRchPct>=-25&&igRchPct>=-25)?`${brand}'s unique top categories — <strong>${uniqueTopCats.join(', ')}</strong> — are not the norm across ${ind}, which could be a differentiation advantage.`:''}
       </div>
     </div>`;
   }
 
   return ins1+ins2+ins3+ins4;
+}
+
+// ── PDF PAGE FLOW ─────────────────────────────────────────────
+// Every block of a panel (chart row, table, insight card...) is captured on its own and placed whole on a page:
+// no blank pages, and a table / chart is never cut across two pages.
+async function captureBlocks(panel,hideEls,A4_W,isDark){
+  const bg=isDark?'#111111':'#F0F2F8';
+  const od=hideEls.map(e=>e.style.display);
+  hideEls.forEach(e=>e.style.display='none');
+  window.scrollTo(0,0);
+  await new Promise(r=>setTimeout(r,80));
+  const pr=panel.getBoundingClientRect();
+  const kids=[];
+  [...panel.children].forEach(ch=>{
+    if(ch.tagName==='HR')return;
+    if(ch.id==='insightsContent'){[...ch.children].forEach(c=>kids.push(c));return;}
+    kids.push(ch);
+  });
+  const blocks=[];
+  for(const el of kids){
+    const r=el.getBoundingClientRect();
+    if(r.height<2||r.width<2||getComputedStyle(el).display==='none')continue;
+    const canvas=await html2canvas(el,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:A4_W,logging:false,backgroundColor:bg});
+    blocks.push({canvas,w:r.width,h:r.height,x:r.left-pr.left,small:r.height<70});
+  }
+  hideEls.forEach((e,i)=>e.style.display=od[i]);
+  return {blocks,panelW:pr.width};
+}
+function makePdfFlow(pdf,o){
+  const f={pageCount:0,y:0,open:false,title:''};
+  const GAP=2.5, bottom=o.PAGE_H-10, contentW=o.PAGE_W-2*o.MARGIN;
+  const rgb=o.dark?[17,17,17]:[240,242,248];
+  function newPage(){
+    if(f.pageCount>0)pdf.addPage();
+    f.pageCount++;
+    pdf.setFillColor(rgb[0],rgb[1],rgb[2]);pdf.rect(0,0,o.PAGE_W,o.PAGE_H,'F');
+    pdf.setFontSize(8);pdf.setTextColor(150);
+    pdf.text('The Chosen One Agency  ·  '+brand+' — '+f.title+'  ·  '+periodLabel().replace('→','to'),o.MARGIN,o.MARGIN-3);
+    pdf.text('Page '+f.pageCount,o.PAGE_W-o.MARGIN,o.MARGIN-3,{align:'right'});
+    pdf.setTextColor(30);
+    f.y=o.MARGIN;f.open=true;
+  }
+  function place(canvas,x,y,w,h){pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',x,y,w,h,undefined,'FAST');}
+  function draw(b,k,xoff){
+    const hmm=b.h*k,wmm=b.w*k,x=o.MARGIN+xoff+b.x*k;
+    if(hmm<=bottom-f.y){place(b.canvas,x,f.y,wmm,hmm);f.y+=hmm+GAP;return;}
+    if(hmm<=bottom-o.MARGIN){newPage();place(b.canvas,x,f.y,wmm,hmm);f.y+=hmm+GAP;return;}
+    // taller than one page: slice it
+    const pxPerMm=b.canvas.height/hmm;let srcY=0;
+    if(bottom-f.y<25)newPage();
+    while(srcY<b.canvas.height){
+      const sliceMm=Math.min(bottom-f.y,(b.canvas.height-srcY)/pxPerMm);
+      const slicePx=Math.max(1,Math.round(sliceMm*pxPerMm));
+      const sl=document.createElement('canvas');sl.width=b.canvas.width;sl.height=slicePx;
+      sl.getContext('2d').drawImage(b.canvas,0,srcY,b.canvas.width,slicePx,0,0,b.canvas.width,slicePx);
+      place(sl,x,f.y,wmm,slicePx/pxPerMm);
+      srcY+=slicePx;f.y+=slicePx/pxPerMm+GAP;
+      if(srcY<b.canvas.height)newPage();
+    }
+  }
+  // Dry-run of the page flow, used to pick the largest scale (>= 82%) that saves a page
+  function simPages(groups,k){
+    let pages=1,y=o.MARGIN;
+    groups.forEach(g=>{
+      const gh=g.reduce((a,b)=>a+b.h*k,0)+GAP*(g.length-1);
+      if(y>o.MARGIN&&y+gh>bottom&&gh<=bottom-o.MARGIN){pages++;y=o.MARGIN;}
+      g.forEach(b=>{
+        const h=b.h*k;
+        if(h<=bottom-y){y+=h+GAP;}
+        else if(h<=bottom-o.MARGIN){pages++;y=o.MARGIN+h+GAP;}
+        else{const rest=h-(bottom-y);pages+=Math.ceil(rest/(bottom-o.MARGIN));y=o.MARGIN+(rest%(bottom-o.MARGIN))+GAP;}
+      });
+    });
+    return pages;
+  }
+  f.addBlocks=function(cap){
+    const groups=[];let cur=[];
+    cap.blocks.forEach((b,i)=>{cur.push(b);if(!(b.small&&i<cap.blocks.length-1)){groups.push(cur);cur=[];}});
+    if(cur.length)groups.push(cur);
+    const baseK=contentW/cap.panelW;
+    let sc=1;const p1=simPages(groups,baseK);
+    if(p1>1){for(let t=0.98;t>=0.82;t-=0.02){if(simPages(groups,baseK*t)<p1){sc=t;break;}}}
+    const k=baseK*sc, xoff=(contentW-contentW*sc)/2;
+    f.open=false;                       // every section starts on its own page
+    groups.forEach(g=>{
+      const gh=g.reduce((a,b)=>a+b.h*k,0)+GAP*(g.length-1);
+      if(!f.open)newPage();
+      else if(f.y+gh>bottom&&gh<=bottom-o.MARGIN)newPage();   // keep a heading with its chart/table, and tables whole
+      g.forEach(b=>draw(b,k,xoff));
+    });
+  };
+  return f;
 }
 
 // ── PDF DOWNLOAD ──────────────────────────────────────────────
@@ -1289,94 +1431,22 @@ async function downloadPDF(panelId, sectionTitle){
     const isDarkNow = document.documentElement.getAttribute('data-theme')==='dark';
     const bgFill = isDarkNow ? '#111111' : '#F0F2F8';
 
-    // Helper: capture a canvas of the panel with some elements hidden
-    async function capturePanel(hideEls){
-      const origDisplays=hideEls.map(e=>e.style.display);
-      hideEls.forEach(e=>e.style.display='none');
-      await new Promise(r=>setTimeout(r,80));
-      const c = await html2canvas(panel,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:CAPTURE_W,logging:false});
-      hideEls.forEach((e,i)=>e.style.display=origDisplays[i]);
-      return c;
-    }
-
-    // Helper: add all pages from a canvas to pdf
-    let pageCount = 0;
     const pdf = new jsPDF('p','mm','a4');
-    function addPageHeader(pageNum){
-      pdf.setFontSize(8);pdf.setTextColor(150);
-      pdf.text('The Chosen One Agency  ·  '+brand+' — '+sectionTitle+'  ·  '+periodLabel(), MARGIN, MARGIN-3);
-      pdf.text('Page '+pageNum, PAGE_W-MARGIN, MARGIN-3,{align:'right'});
-      pdf.setTextColor(30);
-    }
-    function addCanvasToPDF(canvas){
-      const imgH=(canvas.height/canvas.width)*contentW;
-      const srcPageH=(contentH/imgH)*canvas.height;
-      let srcY=0;
-      while(srcY<canvas.height){
-        if(pageCount>0) pdf.addPage();
-        pageCount++;
-        const srcH=Math.min(srcPageH,canvas.height-srcY);
-        const sliceH=(srcH/canvas.height)*imgH;
-        const slice=document.createElement('canvas');
-        slice.width=canvas.width;slice.height=srcH;
-        const ctx=slice.getContext('2d');
-        ctx.fillStyle=bgFill;ctx.fillRect(0,0,slice.width,slice.height);
-        ctx.drawImage(canvas,0,srcY,canvas.width,srcH,0,0,canvas.width,srcH);
-        addPageHeader(pageCount);
-        pdf.addImage(slice.toDataURL('image/png'),'PNG',MARGIN,MARGIN,contentW,sliceH);
-        srcY+=srcPageH;
-      }
-    }
+    const flow = makePdfFlow(pdf,{PAGE_W,PAGE_H,MARGIN,dark:isDarkNow});
+    flow.title = sectionTitle;
 
-    // For Monthly Trends: capture Part1 (metrics+tables) and Part2 (content breakdown+top posts) separately
-    if(panelId==='mo'){
-      const breakEl=document.getElementById('pdf-break-mo');
-      // Collect all elements from breakEl onwards (part2)
-      const part2Els=[];
-      let el=breakEl;
-      while(el){part2Els.push(el);el=el.nextElementSibling;}
-      // Collect all elements before breakEl to hide for Part 2 capture (keep sec-hdr for title)
-      const part1HideEls=[];
-      el=panel.firstElementChild;
-      while(el&&el!==breakEl){
-        if(!el.classList.contains('sec-hdr')) part1HideEls.push(el);
-        el=el.nextElementSibling;
-      }
-      // Also hide the PDF button during both captures
-      const pdfBtnEl=document.getElementById('pdf-btn-'+panelId);
-      if(pdfBtnEl&&!part1HideEls.includes(pdfBtnEl)) part1HideEls.push(pdfBtnEl);
+    sub.textContent='Capturing '+sectionTitle+'…';
+    const cap = await captureBlocks(panel,[...panel.querySelectorAll('.pdf-btn')],A4_W,isDarkNow);
 
-      sub.textContent='Capturing Monthly Performance…';
-      const canvas1=await capturePanel(part2Els);
+    // Restore panel width, charts, and layout
+    panel.style.width=origPanelWidth; panel.style.maxWidth=origPanelMaxWidth;
+    Object.values(CC).forEach(ch=>ch&&ch.resize());
+    contentEl.style.overflow=origContentOverflow;contentEl.style.height=origContentHeight;
+    panel.style.height=origPanelHeight;panel.style.overflow=origPanelOverflow;
 
-      sub.textContent='Capturing Content Breakdown…';
-      const canvas2=await capturePanel(part1HideEls);
-
-      // Restore panel width, charts, and layout
-      panel.style.width=origPanelWidth; panel.style.maxWidth=origPanelMaxWidth;
-      Object.values(CC).forEach(ch=>ch&&ch.resize());
-      contentEl.style.overflow=origContentOverflow;contentEl.style.height=origContentHeight;
-      panel.style.height=origPanelHeight;panel.style.overflow=origPanelOverflow;
-
-      sub.textContent='Building PDF…';
-      await new Promise(r=>setTimeout(r,40));
-      addCanvasToPDF(canvas1);
-      addCanvasToPDF(canvas2);
-
-    } else {
-      // Other panels: single capture
-      const canvas = await html2canvas(panel,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:CAPTURE_W,logging:false});
-
-      // Restore panel width, charts, and layout
-      panel.style.width=origPanelWidth; panel.style.maxWidth=origPanelMaxWidth;
-      Object.values(CC).forEach(ch=>ch&&ch.resize());
-      contentEl.style.overflow=origContentOverflow;contentEl.style.height=origContentHeight;
-      panel.style.height=origPanelHeight;panel.style.overflow=origPanelOverflow;
-
-      sub.textContent='Building PDF…';
-      await new Promise(r=>setTimeout(r,40));
-      addCanvasToPDF(canvas);
-    }
+    sub.textContent='Building PDF…';
+    await new Promise(r=>setTimeout(r,40));
+    flow.addBlocks(cap);
 
     // Add footer on last page
     pdf.setFontSize(7);
@@ -1593,8 +1663,6 @@ async function downloadAllPDF(){
   const isDarkNow=document.documentElement.getAttribute('data-theme')==='dark';
   const bgFill=isDarkNow?'#111111':'#F0F2F8';
   const pdf=new jsPDF('p','mm','a4');
-  let pageCount=0;
-
   const PANEL_CHARTS={
     ov:['cReach','cER','cFoll'],
     mo:['cFBMo','cIGMo','cEngSplit','cOvB'],
@@ -1608,39 +1676,7 @@ async function downloadAllPDF(){
     {id:'bm',title:'Benchmark',render:renderBM}
   ];
 
-  function hdr(pageNum,title){
-    pdf.setFontSize(8);pdf.setTextColor(150);
-    pdf.text('The Chosen One Agency  ·  '+brand+' — '+title+'  ·  '+periodLabel(),MARGIN,MARGIN-3);
-    pdf.text('Page '+pageNum,PAGE_W-MARGIN,MARGIN-3,{align:'right'});
-    pdf.setTextColor(30);
-  }
-  function addCanvas(canvas,title){
-    const imgH=(canvas.height/canvas.width)*contentW;
-    const srcPageH=(contentH/imgH)*canvas.height;
-    let srcY=0;
-    while(srcY<canvas.height){
-      if(pageCount>0)pdf.addPage();
-      pageCount++;
-      const srcH=Math.min(srcPageH,canvas.height-srcY);
-      const sliceH=(srcH/canvas.height)*imgH;
-      const sl=document.createElement('canvas');
-      sl.width=canvas.width;sl.height=srcH;
-      const ctx=sl.getContext('2d');
-      ctx.fillStyle=bgFill;ctx.fillRect(0,0,sl.width,sl.height);
-      ctx.drawImage(canvas,0,srcY,canvas.width,srcH,0,0,canvas.width,srcH);
-      hdr(pageCount,title);
-      pdf.addImage(sl.toDataURL('image/png'),'PNG',MARGIN,MARGIN,contentW,sliceH);
-      srcY+=srcPageH;
-    }
-  }
-  async function snap(panel,hideEls=[]){
-    const od=hideEls.map(e=>e.style.display);
-    hideEls.forEach(e=>e.style.display='none');
-    await new Promise(r=>setTimeout(r,80));
-    const c=await html2canvas(panel,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:A4_W,logging:false});
-    hideEls.forEach((e,i)=>e.style.display=od[i]);
-    return c;
-  }
+  const flow=makePdfFlow(pdf,{PAGE_W,PAGE_H,MARGIN,dark:isDarkNow});
 
   // Remember which panel is currently active so we can restore it
   const origActivePanel=document.querySelector('.panel.active');
@@ -1684,19 +1720,8 @@ async function downloadAllPDF(){
       // Hide PDF buttons during capture
       const pdfBtns=[...panel.querySelectorAll('.pdf-btn')];
 
-      if(sec.id==='mo'){
-        const breakEl=document.getElementById('pdf-break-mo');
-        const part2=[],part1=[];
-        let el=breakEl;
-        while(el){part2.push(el);el=el.nextElementSibling;}
-        el=panel.firstElementChild;
-        while(el&&el!==breakEl){if(!el.classList.contains('sec-hdr'))part1.push(el);el=el.nextElementSibling;}
-        [...pdfBtns].forEach(b=>{if(!part1.includes(b))part1.push(b);});
-        addCanvas(await snap(panel,part2),sec.title);
-        addCanvas(await snap(panel,part1),sec.title);
-      } else {
-        addCanvas(await snap(panel,pdfBtns),sec.title);
-      }
+      flow.title=sec.title;
+      flow.addBlocks(await captureBlocks(panel,pdfBtns,A4_W,isDarkNow));
 
       // Restore panel size
       panel.style.width=opw;panel.style.maxWidth=opmw;

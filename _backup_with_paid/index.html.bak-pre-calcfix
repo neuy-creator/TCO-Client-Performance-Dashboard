@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TCO Data Hub – Client Performance Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+[data-theme="dark"]{
+  --purple:#765CFF;--purple2:#9B85FF;--mint:#25EC9B;--mint2:#1ab578;
+  --bg:#111;--surface:#161616;--card:#1E1E1E;--card2:#262626;
+  --border:#2E2E2E;--text:#F0F0F0;--dim:#888;--muted:#555;
+  --fb:#4a7fe8;--ig:#E1306C;--orange:#FF9A3C;--yellow:#FFD93D;--red:#FF5C5C;
+  --sw-off:#3a3a3a;--sw-knob:#888;
+}
+[data-theme="light"]{
+  --purple:#5a43e8;--purple2:#765CFF;--mint:#17c97a;--mint2:#13a865;
+  --bg:#F0F2F8;--surface:#FFFFFF;--card:#FFFFFF;--card2:#F4F5FA;
+  --border:#DDE1EE;--text:#1A1A2E;--dim:#6B7280;--muted:#9CA3AF;
+  --fb:#4267B2;--ig:#C2185B;--orange:#E8850A;--yellow:#C49A00;--red:#DC2626;
+  --sw-off:#D1D5DB;--sw-knob:#6B7280;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;height:100vh;overflow:hidden;transition:background .2s,color .2s}
+.layout{display:flex;height:100vh}
+.sidebar{width:232px;min-width:232px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;flex-shrink:0;transition:background .2s,border-color .2s}
+.sb-logo{padding:16px 16px 12px;border-bottom:1px solid var(--border)}
+.sb-logo-t{font-size:15px;font-weight:800;color:var(--purple)}
+.sb-logo-s{font-size:10px;color:var(--dim);margin-top:2px}
+.sb-block{padding:12px 14px 6px}
+.sb-lbl{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.sel{width:100%;background:var(--card);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;cursor:pointer;outline:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.sel:focus{border-color:var(--purple)}
+.sel:disabled{cursor:default;background-image:none;opacity:.85}
+.sel optgroup{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.sel optgroup option{font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text)}
+.brand-card{margin:0 14px 8px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.bc-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
+.bc-ind{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:2px 7px;border-radius:3px;display:inline-block;margin-bottom:3px}
+.bc-per{font-size:10px;color:var(--dim)}
+.ind-re{background:rgba(255,154,60,.15);color:var(--orange)}
+.ind-fb{background:rgba(225,48,108,.15);color:var(--ig)}
+.ind-hot{background:rgba(255,211,61,.12);color:var(--yellow)}
+.ind-ot{background:rgba(136,136,136,.15);color:var(--dim)}
+.divider{border:none;border-top:1px solid var(--border);margin:8px 0}
+.nav-btn{display:flex;align-items:center;gap:8px;padding:9px 18px;cursor:pointer;font-size:12px;color:var(--dim);transition:all .12s;border:none;background:none;width:100%;text-align:left;border-left:3px solid transparent}
+.nav-btn.active{color:var(--text);background:rgba(118,92,255,.1);border-left-color:var(--purple);font-weight:600}
+.nav-btn:hover{color:var(--text);background:rgba(118,92,255,.06)}
+.nav-ic{font-size:15px;width:18px;text-align:center}
+/* MAIN */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;height:50px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.tb-logo{font-size:14px;font-weight:800;color:var(--purple)}
+.tb-sep{color:var(--border)}
+.tb-title{font-size:12px;color:var(--dim);flex:1}
+/* THEME SWITCH */
+.sw-wrap{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.sw-track{position:relative;width:40px;height:22px;border-radius:22px;background:var(--sw-off);transition:background .2s;flex-shrink:0}
+.sw-track::before{content:'';position:absolute;top:4px;left:4px;width:14px;height:14px;border-radius:50%;background:var(--sw-knob);transition:transform .2s,background .2s}
+.sw-track.on{background:var(--purple)}
+.sw-track.on::before{transform:translateX(18px);background:#fff}
+.sw-lbl{font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap}
+/* CONTENT */
+.content{flex:1;overflow-y:auto;padding:22px 24px}
+.panel{display:none}.panel.active{display:block}
+.sec-hdr{margin-bottom:6px}
+.sec-title{font-size:18px;font-weight:700;margin-bottom:4px}
+.sec-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.sec-badge{font-size:11px;color:var(--dim);background:var(--card);border:1px solid var(--border);padding:4px 12px;border-radius:20px}
+.sec-desc{font-size:12px;color:var(--dim);line-height:1.55;margin-bottom:16px;max-width:820px}
+/* PLATFORM KPI ROWS */
+.plat-section{margin-bottom:14px}
+.plat-hdr{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.plat-hdr-lbl{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.plat-hdr.fb .plat-hdr-lbl{color:var(--fb)}
+.plat-hdr.ig .plat-hdr-lbl{color:var(--ig)}
+.plat-hdr-ic{font-size:17px}
+.plat-kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.pkpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.plat-section.fb .pkpi{border-left:3px solid rgba(74,127,232,.45)}
+.plat-section.ig .pkpi{border-left:3px solid rgba(225,48,108,.35)}
+.pkpi-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);font-weight:700;margin-bottom:8px}
+.pkpi-val{font-size:19px;font-weight:800;line-height:1;letter-spacing:-.5px}
+.fb-col{color:var(--fb)}
+.ig-col{color:var(--ig)}
+.pkpi-sub{font-size:10px;color:var(--dim);margin-top:5px;line-height:1.45}
+.kpi-badge{display:inline-block;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-left:5px;vertical-align:middle}
+.badge-up{background:rgba(37,236,155,.18);color:#1ab87a}
+.badge-dn{background:rgba(255,80,80,.14);color:#d94040}
+/* CHARTS */
+.chart-row{display:grid;gap:12px;margin-bottom:14px}
+.c-1{grid-template-columns:1fr}
+.c-2{grid-template-columns:1fr 1fr}
+.chart-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+.ct{font-size:13px;font-weight:700;margin-bottom:2px}
+.cs{font-size:11px;color:var(--dim);margin-bottom:12px}
+.disc{font-size:10px;color:var(--muted);font-style:italic;margin-top:6px;padding-top:6px;border-top:1px solid var(--border)}
+.cw{position:relative}
+canvas{max-width:100%}
+/* SECTION DIVIDER */
+.sec-div{border:none;border-top:1px solid var(--border);margin:20px 0 16px}
+.sub-hdr{font-size:14px;font-weight:700;margin-bottom:12px}
+/* TABLE */
+.tbl-wrap{overflow-x:auto;border-radius:8px;border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:var(--card2);color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.6px;padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);font-weight:700}
+td{padding:7px 10px;border-bottom:1px solid rgba(128,128,128,.08);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(118,92,255,.04)}
+/* FILTER BAR */
+.filter-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.fb-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:700}
+.ftab{padding:4px 11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--dim);font-size:11px;cursor:pointer;transition:all .12s}
+.ftab.active{background:var(--purple);border-color:var(--purple);color:#fff;font-weight:600}
+.ftab:hover:not(.active){border-color:var(--purple2);color:var(--text)}
+.sort-sel{padding:4px 28px 4px 9px;border-radius:5px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:11px;cursor:pointer;outline:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%23888' stroke-width='1.3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+/* TAGS */
+.tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+.tfb{background:rgba(74,127,232,.2);color:#7fa3e0}
+.tig{background:rgba(225,48,108,.15);color:#f07}
+.torg{background:rgba(37,236,155,.12);color:var(--mint)}
+.tboost{background:rgba(118,92,255,.15);color:var(--purple2)}
+/* GROWTH BADGES */
+.up{color:var(--mint);font-size:10px;font-weight:700}
+.dn{color:var(--red);font-size:10px;font-weight:700}
+.nc{color:var(--dim);font-size:10px}
+/* BENCHMARK */
+.bm-pos-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.bm-pos{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center}
+.bm-pos-val{font-size:26px;font-weight:800;color:var(--purple)}
+.bm-pos-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:var(--dim);font-weight:700;margin-top:4px}
+.bm-pos-sub{font-size:11px;color:var(--dim);margin-top:3px}
+.bm-disc{font-size:11px;color:var(--muted);font-style:italic;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:9px 13px;margin-bottom:14px;line-height:1.55}
+/* INSIGHTS */
+.insight-card{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:12px}
+.ins-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;margin-bottom:7px}
+.ins-title{font-size:13px;font-weight:700;margin-bottom:6px}
+.ins-body{font-size:12px;color:var(--dim);line-height:1.7}
+.ins-body strong{color:var(--text)}
+.sug-item{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}
+.sug-num{font-size:11px;font-weight:700;color:var(--purple);background:rgba(118,92,255,.12);padding:2px 8px;border-radius:4px;white-space:nowrap;margin-top:1px;flex-shrink:0}
+.sug-txt{font-size:12px;color:var(--dim);line-height:1.65}
+.sug-txt strong{color:var(--text)}
+/* REC CARDS */
+.rec-card{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.rec-rank{font-size:10px;color:var(--purple2);text-transform:uppercase;letter-spacing:.6px;font-weight:700;margin-bottom:5px}
+.rec-cat{font-size:14px;font-weight:700;margin-bottom:4px}
+.rec-meta{font-size:11px;color:var(--dim)}
+/* NO DATA */
+.no-data{padding:36px;text-align:center;color:var(--dim);font-size:13px;background:var(--card);border-radius:10px;border:1px dashed var(--border)}
+/* PDF BUTTON */
+.pdf-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 13px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--dim);font-size:11px;font-weight:600;cursor:pointer;transition:all .15s;white-space:nowrap;flex-shrink:0}
+.pdf-btn:hover{border-color:var(--purple);color:var(--purple);background:rgba(118,92,255,.07)}
+.pdf-btn:disabled{opacity:.5;cursor:wait}
+.pdf-btn svg{width:13px;height:13px;flex-shrink:0}
+/* PDF overlay */
+.pdf-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
+.pdf-overlay.show{display:flex}
+.pdf-modal{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:28px 32px;text-align:center;min-width:240px}
+.pdf-modal-title{font-size:13px;font-weight:700;margin-bottom:6px}
+.pdf-modal-sub{font-size:11px;color:var(--dim)}
+.pdf-spinner{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--purple);border-radius:50%;animation:spin .7s linear infinite;margin:14px auto 0}
+@keyframes spin{to{transform:rotate(360deg)}}
+::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sb-logo">
+    <div class="sb-logo-t">TCO Hub</div>
+    <div class="sb-logo-s">Client Performance Dashboard</div>
+  </div>
+  <div class="sb-block">
+    <div class="sb-lbl">Client</div>
+    <select class="sel" id="brandSelect" onchange="onBrandChange()"></select>
+  </div>
+  <div class="brand-card">
+    <div class="bc-name" id="bcName">—</div>
+    <span class="bc-ind" id="bcInd">—</span>
+    <div class="bc-per" id="bcPer">—</div>
+    <div class="bc-per" id="bcLock" style="display:none;color:var(--purple);font-weight:700;margin-top:4px">🔒 Client view — link fixed to this brand</div>
+  </div>
+  <div class="sb-block">
+    <div class="sb-lbl">Period</div>
+    <div style="display:flex;align-items:center;gap:5px;margin-bottom:5px">
+      <select class="sel" id="fromSelect" onchange="onPeriodChange()" style="flex:1;font-size:11px;padding:6px 8px"></select>
+      <span style="color:var(--dim);font-size:10px;flex-shrink:0">→</span>
+      <select class="sel" id="toSelect" onchange="onPeriodChange()" style="flex:1;font-size:11px;padding:6px 8px"></select>
+    </div>
+    <button onclick="resetPeriod()" style="font-size:10px;color:var(--muted);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline">Reset to All Time</button>
+  </div>
+  <hr class="divider">
+  <button class="nav-btn active" id="tab-ov" onclick="showPanel('ov')"><span class="nav-ic">📊</span>Overview</button>
+  <button class="nav-btn"        id="tab-mo" onclick="showPanel('mo')"><span class="nav-ic">📅</span>Monthly Trends</button>
+  <button class="nav-btn"        id="tab-cb" onclick="showPanel('cb')"><span class="nav-ic">📋</span>Content Breakdown</button>
+  <button class="nav-btn"        id="tab-bm" onclick="showPanel('bm')"><span class="nav-ic">🏆</span>Benchmark</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <span class="tb-logo">The Chosen One</span>
+    <span class="tb-sep">·</span>
+    <span class="tb-title" id="tbTitle">Social Media Performance</span>
+    <button class="pdf-btn" id="export-all-btn" onclick="downloadAllPDF()" style="margin-right:8px">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8m0 0L5 7m3 3 3-3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/></svg>
+      Export All
+    </button>
+    <div class="sw-wrap" onclick="toggleTheme()">
+      <div class="sw-track on" id="swTrack"></div>
+      <span class="sw-lbl" id="swLbl">Dark Mode</span>
+    </div>
+  </div>
+  <div class="content">
+
+    <!-- ══ OVERVIEW ══ -->
+    <div class="panel active" id="panel-ov">
+      <div class="sec-hdr">
+        <div class="sec-row">
+          <div class="sec-title">Overview</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="sec-badge" id="ov-b">All Time</div>
+            <button class="pdf-btn" id="pdf-btn-ov" onclick="downloadPDF('ov','Overview')">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8m0 0L5 7m3 3 3-3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/></svg>
+              PDF
+            </button>
+          </div>
+        </div>
+        <div class="sec-desc" id="ovDesc"></div>
+        <div id="kpiCmpNote" style="font-size:11px;color:var(--dim);margin-top:4px"></div>
+      </div>
+      <div class="plat-section fb" id="fbSection">
+        <div class="plat-hdr fb">
+          <span class="plat-hdr-ic">📘</span>
+          <span class="plat-hdr-lbl">Facebook</span>
+        </div>
+        <div class="plat-kpi-grid" id="kpiFB"></div>
+      </div>
+      <div class="plat-section ig" style="margin-top:6px">
+        <div class="plat-hdr ig">
+          <span class="plat-hdr-ic">📸</span>
+          <span class="plat-hdr-lbl">Instagram</span>
+        </div>
+        <div class="plat-kpi-grid" id="kpiIG"></div>
+      </div>
+      <div class="chart-row c-1" style="margin-top:16px">
+        <div class="chart-box">
+          <div class="ct">Reach Trend — Facebook vs Instagram</div>
+          <div class="cs" id="csReachOV">Monthly reach across all periods</div>
+          <div class="cw" style="height:165px"><canvas id="cReach"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-row c-1">
+        <div class="chart-box">
+          <div class="ct">Engagement Rate — FB vs IG</div>
+          <div class="cs">Monthly ER% by platform</div>
+          <div class="cw" style="height:165px"><canvas id="cER"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-row c-1">
+        <div class="chart-box">
+          <div class="ct">Follower Growth — Monthly Gain</div>
+          <div class="cs">Net new followers per month — growth shown on each bar</div>
+          <div class="cw" style="height:165px"><canvas id="cFoll"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ MONTHLY TRENDS ══ -->
+    <div class="panel" id="panel-mo">
+      <div class="sec-hdr">
+        <div class="sec-row">
+          <div class="sec-title">Monthly Performance</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="sec-badge" id="mo-b">All Months</div>
+            <button class="pdf-btn" id="pdf-btn-mo" onclick="downloadPDF('mo','Monthly Performance')">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8m0 0L5 7m3 3 3-3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/></svg>
+              PDF
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-row c-2">
+        <div class="chart-box">
+          <div class="ct">📘 Facebook — Monthly Metrics</div>
+          <div class="cs" id="csFBMo">Reach · Engagements</div>
+          <div class="cw" style="height:185px"><canvas id="cFBMo"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <div class="ct">📸 Instagram — Monthly Metrics</div>
+          <div class="cs" id="csIGMo">Reach · Engagements</div>
+          <div class="cw" style="height:185px"><canvas id="cIGMo"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-row c-1">
+        <div class="chart-box">
+          <div class="ct">Total Engagement — Organic vs Boosted</div>
+          <div class="cs" id="csEngSplit">Monthly engagement split by content type</div>
+          <div class="cw" style="height:170px"><canvas id="cEngSplit"></canvas></div>
+          <div class="disc" id="discEngSplit"></div>
+        </div>
+      </div>
+      <div class="chart-row c-1">
+        <div class="chart-box">
+          <div class="ct">Organic vs Boosted — Reach by Month</div>
+          <div class="cs" id="csOvB">Total reach split by content type</div>
+          <div class="cw" style="height:165px"><canvas id="cOvB"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Summary Tables -->
+      <hr class="sec-div">
+      <div class="sub-hdr">📘 Facebook — Monthly Summary</div>
+      <div class="tbl-wrap" style="margin-bottom:16px" id="moTableFB"></div>
+      <div class="sub-hdr" style="margin-top:20px">📸 Instagram — Monthly Summary</div>
+      <div class="tbl-wrap" style="margin-bottom:20px" id="moTableIG"></div>
+
+    </div>
+
+    <!-- ══ CONTENT BREAKDOWN ══ -->
+    <div class="panel" id="panel-cb">
+      <div class="sec-hdr">
+        <div class="sec-row">
+          <div class="sec-title">Content Breakdown</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="sec-badge" id="cb-b">All Months</div>
+            <button class="pdf-btn" id="pdf-btn-cb" onclick="downloadPDF('cb','Content Breakdown')">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8m0 0L5 7m3 3 3-3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/></svg>
+              PDF
+            </button>
+          </div>
+        </div>
+        <div class="sec-desc">ⓘ Content categories are collected from the top 1 engaging post (organic and boosted) per brand each month.</div>
+      </div>
+      <div class="chart-row c-2">
+        <div class="chart-box">
+          <div class="ct">Most Engaging Category — Organic</div>
+          <div class="cs">Average engagement per organic content category</div>
+          <div class="cw" style="height:185px"><canvas id="cCatEng_org"></canvas></div>
+          <div class="disc">Data from the top 1 engaging organic post per month.</div>
+        </div>
+        <div class="chart-box">
+          <div class="ct">Most Engaging Category — Boosted</div>
+          <div class="cs">Average engagement per boosted content category</div>
+          <div id="cCatEng_boost_wrap" class="cw" style="height:185px"><canvas id="cCatEng_boost"></canvas></div>
+          <div class="disc">Data from the top 1 engaging boosted post per month.</div>
+        </div>
+      </div>
+      <!-- Top Posts -->
+      <hr class="sec-div">
+      <div class="sub-hdr">Top Performing Posts</div>
+      <div class="filter-row">
+        <span class="fb-lbl">Type:</span>
+        <button class="ftab active" id="ft-all"   onclick="setPostFilter('all')">All</button>
+        <button class="ftab"        id="ft-org"   onclick="setPostFilter('Organic')">Organic</button>
+        <button class="ftab"        id="ft-boost" onclick="setPostFilter('Boosted')">Boosted</button>
+        <span class="fb-lbl" style="margin-left:8px">Sort by:</span>
+        <select class="sort-sel" id="postSort" onchange="renderTopPosts()">
+          <option value="engagement">Engagement</option>
+          <option value="reach">Reach</option>
+          <option value="views">Views</option>
+        </select>
+      </div>
+      <div class="tbl-wrap" id="topPostsTable"></div>
+    </div>
+
+    <!-- ══ BENCHMARK ══ -->
+    <div class="panel" id="panel-bm">
+      <div class="sec-hdr">
+        <div class="sec-row">
+          <div class="sec-title">Industry Benchmark</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="sec-badge" id="bm-b">vs Industry Average</div>
+            <button class="pdf-btn" id="pdf-btn-bm" onclick="downloadPDF('bm','Benchmark')">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v8m0 0L5 7m3 3 3-3M2 12v1a1 1 0 001 1h10a1 1 0 001-1v-1"/></svg>
+              PDF
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="bm-disc">
+        ⚠ Disclaimer: This benchmark reflects data exclusively from brands currently managed by The Chosen One Agency. It does not represent the broader industry market or publicly available industry research.
+      </div>
+      <div class="bm-pos-grid" id="bmPosCards"></div>
+      <div class="chart-row c-1">
+        <div class="chart-box">
+          <div class="ct">Reach — Your Brand vs Industry Average</div>
+          <div class="cs">Average monthly FB &amp; IG reach</div>
+          <div class="cw" style="height:210px"><canvas id="cBmReach"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-row c-2">
+        <div class="chart-box">
+          <div class="ct">Avg Engagement — Your Brand vs Industry</div>
+          <div class="cs">Average monthly engagements (FB &amp; IG)</div>
+          <div class="cw" style="height:210px"><canvas id="cBmEng"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <div class="ct">Avg ER% — Your Brand vs Industry</div>
+          <div class="cs">Average monthly engagement rate % (FB &amp; IG)</div>
+          <div class="cw" style="height:210px"><canvas id="cBmEngER"></canvas></div>
+        </div>
+      </div>
+      <div class="chart-row c-1">
+        <div class="chart-box">
+          <div class="ct">Brand Summary — Cumulative Totals</div>
+          <div class="cs" id="bmSummaryDesc">Cumulative performance · tracking period shown on each metric card</div>
+          <div id="bmSummaryContent" style="margin-top:10px"></div>
+        </div>
+      </div>
+      <hr class="sec-div">
+      <div class="sub-hdr">Performance Insights</div>
+      <div id="insightsContent"></div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<!-- Data loading overlay -->
+<div class="pdf-overlay" id="dataLoading" style="display:flex">
+  <div class="pdf-modal">
+    <div class="pdf-modal-title">Loading Dashboard</div>
+    <div class="pdf-modal-sub" id="dataLoadingSub">Fetching latest data from Google Sheets…</div>
+    <div class="pdf-spinner"></div>
+  </div>
+</div>
+
+<!-- PDF loading overlay -->
+<div class="pdf-overlay" id="pdfOverlay">
+  <div class="pdf-modal">
+    <div class="pdf-modal-title">Generating PDF</div>
+    <div class="pdf-modal-sub" id="pdfModalSub">Capturing section…</div>
+    <div class="pdf-spinner"></div>
+  </div>
+</div>
+
+<script>
+// ── DATA SOURCE ───────────────────────────────────────────────
+// Paste your Apps Script Web App URL here after deployment:
+const DATA_URL = 'https://script.google.com/macros/s/AKfycbyY6R_dGFKuiQN7IV2yiMVyjCsnhb1YxKmwIFu-YUpSBoPVPuK4FUvav3FThw6HH1SK/exec';
+
+let RAW_ORGANIC = [];
+let RAW_CONTENT = [];
+let RAW_SUMMARY = [];
+let RAW_PAID    = [];
+
+// ── STATE ─────────────────────────────────────────────────────
+let brand='', periodFrom='all', periodTo='all', CC={}, postTypeFilter='all';
+let paidBrand='all';
+let LOCKED_BRAND=null;
+let _PDF_FONT_SCALE=1;
+
+// ── HELPERS ───────────────────────────────────────────────────
+const sum  = a=>a.filter(v=>v!=null&&!isNaN(v)).reduce((x,y)=>x+y,0);
+const avg  = a=>{const v=a.filter(v=>v!=null&&!isNaN(v));return v.length?v.reduce((x,y)=>x+y,0)/v.length:0;};
+const erV  = r=>r.er_pct!=null?r.er_pct*(r.er_pct<10?100:1):null;
+function fmt(n,dp=0){if(n==null||isNaN(n))return'–';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n.toFixed(dp);}
+function fmtFull(n){if(n==null||isNaN(n))return'–';return Math.round(n).toLocaleString('en-US');}
+function fmtP(n){return(n==null||isNaN(n))?'–':n.toFixed(2)+'%';}
+function fmtM(m){if(!m||!m.includes('-'))return m;const[y,mo]=m.split('-');return['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(mo)-1]+' '+y.slice(2);}
+function growthBadge(c,p){
+  if(c==null||p==null||p===0)return'<span class="nc">—</span>';
+  const pct=(c-p)/p*100;
+  if(Math.abs(pct)<0.05)return'<span class="nc">~0%</span>';
+  return`<span class="${pct>=0?'up':'dn'}">${pct>=0?'▲':'▼'} ${Math.abs(pct).toFixed(1)}%</span>`;
+}
+function getInd(b){const r=RAW_ORGANIC.find(x=>x.brand===b);return r?r.industry:'OTHER INDUSTRY';}
+function getMonths(b){return[...new Set(RAW_ORGANIC.filter(r=>r.brand===b).map(r=>r.month))].sort();}
+// Loose brand match: normalises extra spaces and parenthetical suffixes
+// e.g. "Erawan  Bangkok" matches "Erawan Bangkok", "Tasabiang" matches "Tasabiang Restaurant"
+function matchContent(brand){
+  const norm=s=>s.toLowerCase().replace(/\s+/g,' ').replace(/\s*\(.*?\)\s*/g,'').trim();
+  const flat=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
+  const bl=norm(brand), bf=flat(brand);
+  // Content rows whose brand is itself a different tracked brand (e.g. "Reference (Ekkamai)" vs
+  // "Reference Sathorn - Wongwianyai") must never be mixed in via the loose prefix match.
+  const otherBrands=new Set(RAW_ORGANIC.map(r=>flat(r.brand)));
+  otherBrands.delete(bf);
+  return RAW_CONTENT.filter(r=>{
+    if(r.brand===brand)return true;
+    const rf=flat(r.brand);
+    if(rf===bf)return true;
+    if(otherBrands.has(rf))return false;
+    const rl=norm(r.brand);
+    return rl===bl||rl.startsWith(bl)||bl.startsWith(rl);
+  });
+}
+function inPd(m){
+  if(periodFrom!=='all'&&m<periodFrom)return false;
+  if(periodTo!=='all'&&m>periodTo)return false;
+  return true;
+}
+function periodLabel(){
+  if(periodFrom==='all'&&periodTo==='all')return 'All Time';
+  return (periodFrom==='all'?'Start':fmtM(periodFrom))+' → '+(periodTo==='all'?'Latest':fmtM(periodTo));
+}
+function filterPd(months){
+  if(periodFrom==='all'&&periodTo==='all')return months;
+  return months.filter(m=>{
+    if(periodFrom!=='all'&&m<periodFrom)return false;
+    if(periodTo!=='all'&&m>periodTo)return false;
+    return true;
+  });
+}
+function dc(id){if(CC[id]){CC[id].destroy();delete CC[id];}}
+const tickC=()=>document.documentElement.getAttribute('data-theme')==='dark'?'#666':'#9CA3AF';
+// Reads ?brand=NAME from the URL for client-locked share links (case/space-insensitive match)
+function getURLBrandParam(){
+  try{
+    const v=new URLSearchParams(location.search).get('brand');
+    return v?v.trim():null;
+  }catch(e){return null;}
+}
+
+// ── BAR LABEL PLUGIN ─────────────────────────────────────────
+const barLabelPlugin={
+  id:'barLabels',
+  afterDatasetsDraw(chart){
+    if(!chart.options._barLabels)return;
+    const{ctx}=chart;
+    const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+    chart.data.datasets.forEach((ds,i)=>{
+      const meta=chart.getDatasetMeta(i);
+      if(meta.type!=='bar'||!meta.visible)return;
+      meta.data.forEach((bar,j)=>{
+        const val=ds.data[j];
+        if(val==null||val===0)return;
+        const label=(chart.options._barLabelNoPrefix?'':val>0?'+':'')+fmt(val);
+        ctx.save();
+        ctx.fillStyle=isDark?'rgba(255,255,255,.85)':'rgba(20,20,40,.8)';
+        ctx.font=`bold ${Math.round(10*_PDF_FONT_SCALE)}px system-ui,sans-serif`;
+        ctx.textAlign='center';ctx.textBaseline='bottom';
+        ctx.fillText(label,bar.x,bar.y-3);
+        ctx.restore();
+      });
+    });
+  }
+};
+Chart.register(barLabelPlugin);
+
+// ── THEME ─────────────────────────────────────────────────────
+function toggleTheme(){
+  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  document.documentElement.setAttribute('data-theme',isDark?'light':'dark');
+  document.getElementById('swTrack').classList.toggle('on',!isDark);
+  document.getElementById('swLbl').textContent=isDark?'Dark Mode':'Light Mode';
+  updateDash();
+}
+function getChartOpts(){
+  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  const gc=isDark?'rgba(55,55,55,.45)':'rgba(200,205,220,.55)';
+  const tc=isDark?'#666':'#9CA3AF';
+  const lc=isDark?'#888':'#6B7280';
+  return{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{
+      legend:{labels:{color:lc,font:{size:11},boxWidth:11,padding:10}},
+      tooltip:{backgroundColor:isDark?'#2a2a2a':'#fff',titleColor:isDark?'#eee':'#1A1A2E',bodyColor:isDark?'#aaa':'#6B7280',borderColor:isDark?'#444':'#DDE1EE',borderWidth:1}
+    },
+    scales:{x:{ticks:{color:tc,font:{size:10}},grid:{color:gc}},y:{ticks:{color:tc,font:{size:10}},grid:{color:gc}}}
+  };
+}
+function mxo(base,extra){
+  const o=JSON.parse(JSON.stringify(base));
+  function mg(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])){a[k]=a[k]||{};mg(a[k],b[k]);}else a[k]=b[k];}}
+  mg(o,extra);return o;
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+function init(){
+  const allBrands=[...new Set(RAW_ORGANIC.map(r=>r.brand))].sort();
+  const sel=document.getElementById('brandSelect');
+
+  // ── CLIENT-LOCKED SHARE LINK (?brand=NAME) ──────────────────
+  const urlBrandRaw=getURLBrandParam();
+  let lockedBrand=null;
+  if(urlBrandRaw){
+    const norm=s=>s.toLowerCase().trim();
+    lockedBrand=allBrands.find(b=>norm(b)===norm(urlBrandRaw))||null;
+  }
+
+  if(lockedBrand){
+    LOCKED_BRAND=lockedBrand;
+    const o=document.createElement('option');o.value=lockedBrand;o.textContent=lockedBrand;
+    sel.appendChild(o);
+    sel.value=lockedBrand;
+    sel.disabled=true;
+    brand=lockedBrand;
+  }else{
+    // Determine the most recent month across all data
+    const latestMonth=[...new Set(RAW_ORGANIC.map(r=>r.month))].sort().reverse()[0];
+    const brandsInLatest=new Set(RAW_ORGANIC.filter(r=>r.month===latestMonth).map(r=>r.brand));
+    const ongoing=allBrands.filter(b=>brandsInLatest.has(b));
+    const expired=allBrands.filter(b=>!brandsInLatest.has(b));
+    // Ongoing group
+    const grpOn=document.createElement('optgroup');grpOn.label='● Ongoing';
+    ongoing.forEach(b=>{const o=document.createElement('option');o.value=b;o.textContent=b;grpOn.appendChild(o);});
+    sel.appendChild(grpOn);
+    // Expired group
+    if(expired.length){
+      const grpEx=document.createElement('optgroup');grpEx.label='○ Expired';
+      expired.forEach(b=>{const o=document.createElement('option');o.value=b;o.textContent=b;grpEx.appendChild(o);});
+      sel.appendChild(grpEx);
+    }
+    brand=ongoing[0]||allBrands[0];sel.value=brand;
+  }
+  buildPeriodSelect();updateCard();
+
+  // Populate paid brand selector
+  const pmSel=document.getElementById('pmBrandSel');
+  if(pmSel){
+    pmSel.innerHTML='';
+    if(lockedBrand){
+      const o=document.createElement('option');o.value=lockedBrand;o.textContent=lockedBrand;
+      pmSel.appendChild(o);
+      pmSel.value=lockedBrand;
+      pmSel.disabled=true;
+      paidBrand=lockedBrand;
+    }else{
+      const paidBrands=['all',...new Set(RAW_PAID.map(r=>r.brand).filter(Boolean))].sort((a,b)=>a==='all'?-1:b==='all'?1:a.localeCompare(b));
+      paidBrands.forEach(b=>{const o=document.createElement('option');o.value=b;o.textContent=b==='all'?'All Brands':b;pmSel.appendChild(o);});
+      pmSel.value='all';
+    }
+  }
+  buildPMMonthSelect();
+  updateDash();
+}
+function buildPeriodSelect(){
+  const months=getMonths(brand);
+  ['fromSelect','toSelect'].forEach((id,idx)=>{
+    const sel=document.getElementById(id);if(!sel)return;
+    sel.innerHTML='';
+    const allOpt=document.createElement('option');allOpt.value='all';allOpt.textContent=idx===0?'Earliest':'Latest';sel.appendChild(allOpt);
+    months.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=fmtM(m);sel.appendChild(o);});
+    sel.value=idx===0?periodFrom:periodTo;
+  });
+}
+function onPeriodChange(){
+  periodFrom=document.getElementById('fromSelect')?.value||'all';
+  periodTo=document.getElementById('toSelect')?.value||'all';
+  if(periodFrom!=='all'&&periodTo!=='all'&&periodFrom>periodTo){
+    periodTo=periodFrom;
+    const ts=document.getElementById('toSelect');if(ts)ts.value=periodTo;
+  }
+  updateDash();
+}
+function resetPeriod(){periodFrom='all';periodTo='all';buildPeriodSelect();updateDash();}
+function updateCard(){
+  const months=getMonths(brand),ind=getInd(brand);
+  document.getElementById('bcName').textContent=brand;
+  const ik=ind.replace(/ /g,'_');
+  const cls={REAL_ESTATE:'ind-re','F&B':'ind-fb',HOTEL:'ind-hot',OTHER_INDUSTRY:'ind-ot'}[ik]||'ind-ot';
+  const el=document.getElementById('bcInd');el.textContent=ind;el.className='bc-ind '+cls;
+  const per=months.length?fmtM(months[0])+' – '+fmtM(months[months.length-1]):'—';
+  document.getElementById('bcPer').textContent=per+' · '+months.length+' months';
+  document.getElementById('tbTitle').textContent=brand+' — Performance';
+  const lockEl=document.getElementById('bcLock');if(lockEl)lockEl.style.display=LOCKED_BRAND?'block':'none';
+}
+function onBrandChange(){brand=document.getElementById('brandSelect').value;periodFrom='all';periodTo='all';buildPeriodSelect();updateCard();updateDash();}
+function showPanel(name){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+  updateDash();
+}
+function updateDash(){
+  const ap=document.querySelector('.panel.active');if(!ap)return;
+  const pid=ap.id.replace('panel-','');
+  if(pid==='ov')renderOV();
+  if(pid==='mo')renderMO();
+  if(pid==='cb')renderCB();
+  if(pid==='bm')renderBM();
+  if(pid==='pm')renderPM();
+}
+
+// ── OVERVIEW ──────────────────────────────────────────────────
+function renderOV(){
+  const C=getChartOpts();
+  const rows=RAW_ORGANIC.filter(r=>r.brand===brand);
+  const allM=getMonths(brand),pM=filterPd(allM);
+  const pd=rows.filter(r=>pM.includes(r.month));
+  const fb=pd.filter(r=>r.platform==='Facebook'),ig=pd.filter(r=>r.platform==='Instagram');
+  const lbl=(periodFrom==='all'&&periodTo==='all')?'All Time':`${periodFrom==='all'?'Start':fmtM(periodFrom)} → ${periodTo==='all'?'Latest':fmtM(periodTo)}`;
+  document.getElementById('ov-b').textContent=lbl+' · FB + IG';
+
+  // Description — dynamic based on selected period
+  const fullSpan=allM.length?`${fmtM(allM[0])} – ${fmtM(allM[allM.length-1])}`:null;
+  if(periodFrom==='all'&&periodTo==='all'){
+    document.getElementById('ovDesc').textContent=fullSpan
+      ?`Showing all ${allM.length} month${allM.length!==1?'s':''} of available data for ${brand} (${fullSpan}).`
+      :`All available data for ${brand}.`;
+  } else {
+    const sel=`${periodFrom==='all'?'earliest':fmtM(periodFrom)} → ${periodTo==='all'?'latest':fmtM(periodTo)}`;
+    document.getElementById('ovDesc').textContent=
+      `Showing ${pM.length}-month period: ${sel}.`+(fullSpan?` ${brand} full data covers ${fullSpan}.`:'');
+  }
+
+  // KPI sub description
+  const pDesc=`Cumulative total across ${pM.length} month${pM.length!==1?'s':''} · ${lbl}`;
+
+  // Previous period — same length, immediately before periodFrom
+  const prevPM=(()=>{
+    if(periodFrom==='all'||pM.length===0)return [];
+    const before=allM.filter(m=>m<periodFrom);
+    return before.slice(-pM.length);
+  })();
+  const prevPd=rows.filter(r=>prevPM.includes(r.month));
+  const prevFb=prevPd.filter(r=>r.platform==='Facebook');
+  const prevIg=prevPd.filter(r=>r.platform==='Instagram');
+  // Comparison period note
+  const cmpNote=document.getElementById('kpiCmpNote');
+  if(cmpNote){
+    if(prevPM.length>0){
+      cmpNote.textContent=`▲▼ Growth rates vs ${fmtM(prevPM[0])} – ${fmtM(prevPM[prevPM.length-1])} (previous ${prevPM.length}-month period)`;
+    } else {
+      cmpNote.textContent='Select a period to see growth rates vs the previous equivalent period.';
+    }
+  }
+
+  // badge helper: % change vs prev
+  function gBadge(curr,prev){
+    if(prevPM.length===0||prev==null||prev===0)return '';
+    const pct=(curr-prev)/Math.abs(prev)*100;
+    const up=pct>=0;
+    return `<span class="kpi-badge ${up?'badge-up':'badge-dn'}">${up?'▲':'▼'} ${Math.abs(pct).toFixed(1)}%</span>`;
+  }
+  function kpiCard(lbl,valHtml,badge,sub){
+    return `<div class="pkpi"><div class="pkpi-lbl">${lbl}</div><div class="pkpi-val">${valHtml}${badge}</div><div class="pkpi-sub">${sub}</div></div>`;
+  }
+
+  const fbFoll=fb.map(r=>r.followers).filter(v=>v!=null);
+  const prevFbFoll=prevFb.map(r=>r.followers).filter(v=>v!=null);
+  const fbFollV=fbFoll.length?Math.max(...fbFoll):0;
+  const prevFbFollV=prevFbFoll.length?Math.max(...prevFbFoll):0;
+  const fbReach=sum(fb.map(r=>r.reach)),prevFbReach=sum(prevFb.map(r=>r.reach));
+  const fbImp=sum(fb.map(r=>r.impressions||0)),prevFbImp=sum(prevFb.map(r=>r.impressions||0));
+  const fbEng=sum(fb.map(r=>r.engagements)),prevFbEng=sum(prevFb.map(r=>r.engagements));
+  const fbER=avg(fb.map(erV)),prevFbER=avg(prevFb.map(erV));
+  document.getElementById('kpiFB').innerHTML=
+    kpiCard('Followers',`<span class="fb-col">${fmtFull(fbFollV)}</span>`,gBadge(fbFollV,prevFbFollV),pDesc)+
+    kpiCard('Total Reach',`<span class="fb-col">${fmtFull(fbReach)}</span>`,gBadge(fbReach,prevFbReach),pDesc)+
+    kpiCard('Impressions',`<span class="fb-col">${fmtFull(fbImp)}</span>`,gBadge(fbImp,prevFbImp),pDesc)+
+    kpiCard('Engagements',`<span class="fb-col">${fmtFull(fbEng)}</span>`,gBadge(fbEng,prevFbEng),pDesc)+
+    kpiCard('Avg ER%',`<span class="fb-col">${fmtP(fbER)}</span>`,gBadge(fbER,prevFbER),pDesc);
+
+  const igFoll=ig.map(r=>r.followers).filter(v=>v!=null);
+  const prevIgFoll=prevIg.map(r=>r.followers).filter(v=>v!=null);
+  const igFollV=igFoll.length?Math.max(...igFoll):0;
+  const prevIgFollV=prevIgFoll.length?Math.max(...prevIgFoll):0;
+  const igReach=sum(ig.map(r=>r.reach)),prevIgReach=sum(prevIg.map(r=>r.reach));
+  const igImp=sum(ig.map(r=>r.impressions||0)),prevIgImp=sum(prevIg.map(r=>r.impressions||0));
+  const igEng=sum(ig.map(r=>r.engagements)),prevIgEng=sum(prevIg.map(r=>r.engagements));
+  const igER=avg(ig.map(erV)),prevIgER=avg(prevIg.map(erV));
+  document.getElementById('kpiIG').innerHTML=
+    kpiCard('Followers',`<span class="ig-col">${fmtFull(igFollV)}</span>`,gBadge(igFollV,prevIgFollV),pDesc)+
+    kpiCard('Total Reach',`<span class="ig-col">${fmtFull(igReach)}</span>`,gBadge(igReach,prevIgReach),pDesc)+
+    kpiCard('Impressions',`<span class="ig-col">${fmtFull(igImp)}</span>`,gBadge(igImp,prevIgImp),pDesc)+
+    kpiCard('Engagements',`<span class="ig-col">${fmtFull(igEng)}</span>`,gBadge(igEng,prevIgEng),pDesc)+
+    kpiCard('Avg ER%',`<span class="ig-col">${fmtP(igER)}</span>`,gBadge(igER,prevIgER),pDesc);
+
+  // Reach trend
+  {const e=document.getElementById('csReachOV');if(e)e.textContent=(periodFrom==='all'&&periodTo==='all')?'Monthly reach across all periods':'Monthly reach · '+lbl;}
+  dc('cReach');
+  const fbR=pM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r?r.reach:null;});
+  const igR=pM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Instagram');return r?r.reach:null;});
+  CC['cReach']=new Chart(document.getElementById('cReach'),{type:'line',data:{labels:pM.map(fmtM),datasets:[
+    {label:'Facebook',data:fbR,borderColor:'#4a7fe8',backgroundColor:'rgba(74,127,232,.1)',fill:true,tension:.4,pointRadius:4,borderWidth:2,spanGaps:true},
+    {label:'Instagram',data:igR,borderColor:'#E1306C',backgroundColor:'rgba(225,48,108,.07)',fill:true,tension:.4,pointRadius:4,borderWidth:2,spanGaps:true}
+  ]},options:mxo(C,{interaction:{mode:'index',intersect:false}})});
+
+  // ER%
+  dc('cER');
+  CC['cER']=new Chart(document.getElementById('cER'),{type:'line',data:{labels:pM.map(fmtM),datasets:[
+    {label:'FB ER%',data:pM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r?erV(r):null;}),borderColor:'#4a7fe8',fill:false,tension:.4,pointRadius:4,borderWidth:2,spanGaps:true},
+    {label:'IG ER%',data:pM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Instagram');return r?erV(r):null;}),borderColor:'#E1306C',fill:false,tension:.4,pointRadius:4,borderWidth:2,spanGaps:true}
+  ]},options:mxo(C,{interaction:{mode:'index',intersect:false},scales:{y:{ticks:{callback:v=>v.toFixed(2)+'%',color:tickC(),font:{size:10}}}}})});
+
+  // Follower growth with bar labels
+  dc('cFoll');
+  const fbFR=allM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r&&r.followers!=null?r.followers:null;});
+  const igFR=allM.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Instagram');return r&&r.followers!=null?r.followers:null;});
+  CC['cFoll']=new Chart(document.getElementById('cFoll'),{type:'bar',data:{labels:pM.map(fmtM),datasets:[
+    {label:'FB Gain',data:pM.map(m=>{const i=allM.indexOf(m);return i<=0||fbFR[i]==null||fbFR[i-1]==null?null:fbFR[i]-fbFR[i-1];}),backgroundColor:'rgba(74,127,232,.5)',borderColor:'#4a7fe8',borderWidth:1,borderRadius:3},
+    {label:'IG Gain',data:pM.map(m=>{const i=allM.indexOf(m);return i<=0||igFR[i]==null||igFR[i-1]==null?null:igFR[i]-igFR[i-1];}),backgroundColor:'rgba(225,48,108,.45)',borderColor:'#E1306C',borderWidth:1,borderRadius:3}
+  ]},options:{...mxo(C,{layout:{padding:{top:26}}}),_barLabels:true}});
+}
+
+// ── MONTHLY ───────────────────────────────────────────────────
+function renderMO(){
+  const C=getChartOpts();
+  const rows=RAW_ORGANIC.filter(r=>r.brand===brand);
+  const months=filterPd(getMonths(brand));
+  const cRows=matchContent(brand).filter(r=>inPd(r.month));
+  const cMonths=[...new Set(cRows.map(r=>r.month))].sort();
+  document.getElementById('mo-b').textContent=months.length?fmtM(months[0])+' – '+fmtM(months[months.length-1]):'—';
+
+  // Count organic/boosted per platform for subtitle
+  function platCounts(plat){
+    const org=cRows.filter(r=>r.platform===plat&&r.type==='Organic').length;
+    const boost=cRows.filter(r=>r.platform===plat&&r.type==='Boosted').length;
+    let txt='Reach · Engagements';
+    if(org||boost) txt+=` — ${org} organic${boost?`, ${boost} boosted`:''} posts tracked`;
+    return txt;
+  }
+  document.getElementById('csFBMo').textContent=platCounts('Facebook');
+  document.getElementById('csIGMo').textContent=platCounts('Instagram');
+
+  // FB & IG monthly charts
+  ['cFBMo','cIGMo'].forEach((id,pi)=>{
+    dc(id);const plat=['Facebook','Instagram'][pi];
+    CC[id]=new Chart(document.getElementById(id),{type:'bar',data:{labels:months.map(fmtM),datasets:[
+      {label:'Reach',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform===plat);return r?r.reach:null;}),backgroundColor:'rgba(118,92,255,.5)',borderColor:'#765CFF',borderWidth:1,borderRadius:3},
+      {label:'Engagements',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform===plat);return r?r.engagements:null;}),type:'line',borderColor:['#4a7fe8','#E1306C'][pi],backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,yAxisID:'y1',spanGaps:true}
+    ]},options:mxo(C,{interaction:{mode:'index',intersect:false},scales:{y:{position:'left'},y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:tickC(),font:{size:10}}}}})});
+  });
+
+  // Total Engagement — Organic vs Boosted (fallback to FB vs IG if no content data)
+  dc('cEngSplit');
+  if(cRows.length){
+    const hasBoosted=cRows.some(r=>r.type==='Boosted');
+    const monthsWithBoosted=cMonths.filter(m=>cRows.some(r=>r.month===m&&r.type==='Boosted'));
+    const allHaveBoosted=hasBoosted&&monthsWithBoosted.length===cMonths.length;
+    const orgEngData=cMonths.map(m=>sum(cRows.filter(r=>r.month===m&&r.type==='Organic').map(r=>r.engagement||0)));
+    const bstEngData=cMonths.map(m=>sum(cRows.filter(r=>r.month===m&&r.type==='Boosted').map(r=>r.engagement||0)));
+    document.getElementById('csEngSplit').textContent='Monthly engagement — Organic vs Boosted';
+    const engDatasets=[{label:'Organic',data:orgEngData,backgroundColor:'rgba(37,236,155,.45)',borderColor:'#25EC9B',borderWidth:1,borderRadius:3}];
+    if(hasBoosted) engDatasets.push({label:'Boosted',data:bstEngData,backgroundColor:'rgba(118,92,255,.5)',borderColor:'#765CFF',borderWidth:1,borderRadius:3});
+    CC['cEngSplit']=new Chart(document.getElementById('cEngSplit'),{type:'bar',data:{labels:cMonths.map(fmtM),datasets:engDatasets},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true}});
+    const discTxt=!hasBoosted?'No boosted content data available for this brand.':(!allHaveBoosted?`Note: Boosted content not present in every month (${cMonths.filter(m=>!monthsWithBoosted.includes(m)).map(fmtM).join(', ')}).`:'');
+    document.getElementById('discEngSplit').textContent=discTxt;
+    document.getElementById('discEngSplit').style.display=discTxt?'block':'none';
+  } else {
+    // Fallback: FB vs IG total engagement from organic data
+    document.getElementById('csEngSplit').textContent='Monthly total engagement — Facebook vs Instagram';
+    document.getElementById('discEngSplit').style.display='none';
+    CC['cEngSplit']=new Chart(document.getElementById('cEngSplit'),{type:'bar',data:{labels:months.map(fmtM),datasets:[
+      {label:'Facebook',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r?r.engagements:null;}),backgroundColor:'rgba(74,127,232,.5)',borderColor:'#4a7fe8',borderWidth:1,borderRadius:3},
+      {label:'Instagram',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Instagram');return r?r.engagements:null;}),backgroundColor:'rgba(225,48,108,.4)',borderColor:'#E1306C',borderWidth:1,borderRadius:3}
+    ]},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true}});
+  }
+
+  // Reach — Organic vs Boosted (fallback to FB vs IG if no content data)
+  dc('cOvB');
+  if(cRows.length){
+    const orgRchData=cMonths.map(m=>sum(cRows.filter(r=>r.month===m&&r.type==='Organic').map(r=>r.reach||0)));
+    const bstRchData=cMonths.map(m=>sum(cRows.filter(r=>r.month===m&&r.type==='Boosted').map(r=>r.reach||0)));
+    const orgTotal=cRows.filter(r=>r.type==='Organic').length;
+    const boostTotal=cRows.filter(r=>r.type==='Boosted').length;
+    const hasBst=cRows.some(r=>r.type==='Boosted');
+    document.getElementById('csOvB').textContent=`Reach split by content type — ${orgTotal} organic and ${boostTotal} boosted posts tracked`;
+    const rchDatasets=[{label:'Organic',data:orgRchData,backgroundColor:'rgba(37,236,155,.4)',borderColor:'#25EC9B',borderWidth:1,borderRadius:3}];
+    if(hasBst) rchDatasets.push({label:'Boosted',data:bstRchData,backgroundColor:'rgba(118,92,255,.45)',borderColor:'#765CFF',borderWidth:1,borderRadius:3});
+    CC['cOvB']=new Chart(document.getElementById('cOvB'),{type:'bar',data:{labels:cMonths.map(fmtM),datasets:rchDatasets},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true}});
+  } else {
+    // Fallback: FB vs IG total reach from organic data
+    document.getElementById('csOvB').textContent='Monthly total reach — Facebook vs Instagram';
+    CC['cOvB']=new Chart(document.getElementById('cOvB'),{type:'bar',data:{labels:months.map(fmtM),datasets:[
+      {label:'Facebook',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Facebook');return r?r.reach:null;}),backgroundColor:'rgba(74,127,232,.5)',borderColor:'#4a7fe8',borderWidth:1,borderRadius:3},
+      {label:'Instagram',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform==='Instagram');return r?r.reach:null;}),backgroundColor:'rgba(225,48,108,.4)',borderColor:'#E1306C',borderWidth:1,borderRadius:3}
+    ]},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true}});
+  }
+
+  // Monthly Summary Tables — MoM shown inline with each metric
+  function buildSummaryTable(plat,elId){
+    let t=`<table><thead><tr>
+      <th>Month</th>
+      <th>Total Reach</th>
+      <th>Total Impressions</th>
+      <th>Total Engagement</th>
+      <th>Followers</th>
+    </tr></thead><tbody>`;
+    months.forEach((m,i)=>{
+      const cur=rows.find(r=>r.month===m&&r.platform===plat);
+      const fullM=getMonths(brand),pi=fullM.indexOf(m);const prv=pi>0?rows.find(r=>r.month===fullM[pi-1]&&r.platform===plat):null;
+      const gained=cur&&prv&&cur.followers!=null&&prv.followers!=null?cur.followers-prv.followers:null;
+      const gainedBadge=gained!=null?(gained>=0?`<span class="up">+${fmtFull(gained)}</span>`:`<span class="dn">${fmtFull(gained)}</span>`):'';
+      t+=`<tr>
+        <td style="color:var(--dim);font-weight:600;white-space:nowrap">${fmtM(m)}</td>
+        <td style="font-weight:600">${fmtFull(cur?.reach)} ${growthBadge(cur?.reach,prv?.reach)}</td>
+        <td>${fmtFull(cur?.impressions)} ${growthBadge(cur?.impressions,prv?.impressions)}</td>
+        <td>${fmtFull(cur?.engagements)} ${growthBadge(cur?.engagements,prv?.engagements)}</td>
+        <td>${fmtFull(cur?.followers)} ${gainedBadge}</td>
+      </tr>`;
+    });
+    document.getElementById(elId).innerHTML=t+'</tbody></table>';
+  }
+  buildSummaryTable('Facebook','moTableFB');
+  buildSummaryTable('Instagram','moTableIG');
+}
+
+// ── CONTENT BREAKDOWN ─────────────────────────────────────────
+function renderCB(){
+  const C=getChartOpts();
+  const cRows=matchContent(brand).filter(r=>inPd(r.month));
+  const cMonths=[...new Set(cRows.map(r=>r.month))].sort();
+  document.getElementById('cb-b').textContent=cMonths.length?fmtM(cMonths[0])+' – '+fmtM(cMonths[cMonths.length-1]):'—';
+
+  const CAT_COLORS=['#765CFF','#25EC9B','#4a7fe8','#E1306C','#FF9A3C','#FFD93D','#FF5C5C','#9B85FF','#1ab578','#7fa3e0','#e070ff','#aaa'];
+  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  const gc=isDark?'rgba(55,55,55,.45)':'rgba(200,205,220,.55)';
+  const tc=tickC();
+
+  // Helper: render a most-engaging horizontal bar chart
+  function renderCatEngBar(canvasId, rows){
+    dc(canvasId);
+    const el=document.getElementById(canvasId);
+    if(!rows.length){el.parentElement.innerHTML='<div class="no-data" style="height:220px;display:flex;align-items:center;justify-content:center">No data</div>';return;}
+    const ce={};
+    rows.forEach(r=>{if(r.category&&r.engagement!=null&&r.engagement>0){ce[r.category]=ce[r.category]||{s:0,n:0};ce[r.category].s+=Number(r.engagement);ce[r.category].n++;}});
+    const cek=Object.keys(ce).sort((a,b)=>ce[b].s/ce[b].n-ce[a].s/ce[a].n);
+    if(!cek.length){el.parentElement.innerHTML='<div class="no-data" style="height:220px;display:flex;align-items:center;justify-content:center">No engagement data</div>';return;}
+    CC[canvasId]=new Chart(el,{type:'bar',
+      data:{labels:cek,datasets:[{label:'Avg Engagement',data:cek.map(k=>Math.round(ce[k].s/ce[k].n)),backgroundColor:CAT_COLORS.slice(0,cek.length),borderWidth:0,borderRadius:4}]},
+      options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:C.plugins.tooltip},
+        scales:{x:{ticks:{color:tc,font:{size:10}},grid:{color:gc}},y:{ticks:{color:tc,font:{size:10}},grid:{color:'rgba(0,0,0,0)'}}}}
+    });
+  }
+
+  const orgRows=cRows.filter(r=>r.type==='Organic');
+  const boostRows=cRows.filter(r=>r.type==='Boosted');
+
+  renderCatEngBar('cCatEng_org', orgRows);
+  renderCatEngBar('cCatEng_boost', boostRows);
+
+  renderTopPosts();
+}
+
+// ── TOP POSTS ─────────────────────────────────────────────────
+function setPostFilter(f){
+  postTypeFilter=f;
+  ['all','org','boost'].forEach(id=>document.getElementById('ft-'+id).classList.remove('active'));
+  document.getElementById('ft-'+(f==='all'?'all':f==='Organic'?'org':'boost')).classList.add('active');
+  renderTopPosts();
+}
+function renderTopPosts(){
+  const sortKey=document.getElementById('postSort')?.value||'engagement';
+  let rows=matchContent(brand).filter(r=>inPd(r.month));
+  if(postTypeFilter!=='all')rows=rows.filter(r=>r.type===postTypeFilter);
+  rows=rows.filter(r=>r[sortKey]!=null).sort((a,b)=>b[sortKey]-a[sortKey]).slice(0,15);
+  if(!rows.length){document.getElementById('topPostsTable').innerHTML='<div class="no-data">No posts found for this selection</div>';return;}
+  let t='<table><thead><tr><th>Title</th><th>Platform</th><th>Type</th><th>Category</th><th>Format</th><th style="background:rgba(255,154,60,.12);color:var(--orange)">Engagement</th><th style="background:rgba(118,92,255,.1);color:var(--purple2)">Reach</th><th>Views</th></tr></thead><tbody>';
+  rows.forEach(r=>{
+    const link=r.link&&r.link.startsWith('http')?`<a href="${r.link}" target="_blank" style="color:var(--purple2)">${r.title||'View Post'}</a>`:r.title||'—';
+    t+=`<tr>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${link}</td>
+      <td><span class="tag ${r.platform==='Facebook'?'tfb':'tig'}">${r.platform==='Facebook'?'FB':'IG'}</span></td>
+      <td><span class="tag ${r.type==='Organic'?'torg':'tboost'}">${r.type||'—'}</span></td>
+      <td style="font-size:11px;color:var(--dim)">${r.category||'—'}</td>
+      <td style="font-size:11px;color:var(--dim)">${r.post_type||'—'}</td>
+      <td style="font-weight:700;color:var(--orange);background:rgba(255,154,60,.06)">${fmtFull(r.engagement)}</td>
+      <td style="font-weight:600;color:var(--purple2);background:rgba(118,92,255,.05)">${fmtFull(r.reach)}</td>
+      <td style="color:var(--dim)">${fmt(r.views)}</td>
+    </tr>`;
+  });
+  document.getElementById('topPostsTable').innerHTML=t+'</tbody></table>';
+}
+
+// ── BENCHMARK ─────────────────────────────────────────────────
+function renderBM(){
+  const C=getChartOpts();
+  const ind=getInd(brand);
+  document.getElementById('bm-b').textContent=brand+' vs '+ind+' Average'+((periodFrom==='all'&&periodTo==='all')?'':' · '+periodLabel());
+  const indRows=RAW_ORGANIC.filter(r=>r.industry===ind&&inPd(r.month));
+  const brandRows=RAW_ORGANIC.filter(r=>r.brand===brand&&inPd(r.month));
+  const indBrands=[...new Set(indRows.map(r=>r.brand))];
+  function iA(metric,plat){return avg(indBrands.map(b=>avg(indRows.filter(r=>r.brand===b&&r.platform===plat).map(r=>r[metric]).filter(v=>v!=null))).filter(v=>v>0));}
+  function bA(metric,plat){return avg(brandRows.filter(r=>r.platform===plat).map(r=>r[metric]).filter(v=>v!=null));}
+
+  const bFBER=avg(brandRows.filter(r=>r.platform==='Facebook').map(erV).filter(v=>v!=null));
+  const bIGER=avg(brandRows.filter(r=>r.platform==='Instagram').map(erV).filter(v=>v!=null));
+  const iFBER=avg(indRows.filter(r=>r.platform==='Facebook').map(erV).filter(v=>v!=null));
+  const iIGER=avg(indRows.filter(r=>r.platform==='Instagram').map(erV).filter(v=>v!=null));
+  const fbERDiff=bFBER-iFBER;
+  const igERDiff=bIGER-iIGER;
+
+  // Check if there are peer brands in this industry
+  const isOtherInd=ind.toLowerCase()==='other'||ind.toLowerCase()==='other industry';
+  const hasPeers=!isOtherInd&&indBrands.filter(b=>b!==brand).length>0;
+  const bmPosCards=document.getElementById('bmPosCards');
+  // Show/hide industry comparison based on peer availability
+  const indCompEls=[bmPosCards,...document.querySelectorAll('#panel-bm .chart-row.c-2')].filter(Boolean);
+  if(!hasPeers){
+    if(bmPosCards){bmPosCards.innerHTML='';bmPosCards.style.display='none';}
+    document.querySelectorAll('#panel-bm .chart-row.c-1,#panel-bm .chart-row.c-2').forEach(el=>{ if(!el.querySelector('#bmSummaryContent'))el.style.display='none'; });
+    document.getElementById('insightsContent').innerHTML=generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGER,bA,iA,false);
+    {
+      const sm2=RAW_SUMMARY.find(r=>r.brand===brand||r.brand.toLowerCase()===brand.toLowerCase());
+      const smPer2=sm2?.period||'';
+      function smCard2(lbl,val,color,prefix='',sub=''){
+        const display=val!=null?(prefix+fmtFull(val)):'—';
+        return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px 14px"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);font-weight:700;margin-bottom:6px">${lbl}</div><div style="font-size:18px;font-weight:800;color:${color}">${display}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${sub}</div></div>`;
+      }
+      const bmBR2=RAW_ORGANIC.filter(r=>r.brand===brand&&inPd(r.month));
+      const bmFBR2s=bmBR2.filter(r=>r.platform==='Facebook').sort((a,b)=>a.month>b.month?1:-1);
+      const bmIGR2s=bmBR2.filter(r=>r.platform==='Instagram').sort((a,b)=>a.month>b.month?1:-1);
+      const bmFBFolG2=bmFBR2s.length>=2?(bmFBR2s[bmFBR2s.length-1].followers||0)-(bmFBR2s[0].followers||0):null;
+      const bmIGFolG2=bmIGR2s.length>=2?(bmIGR2s[bmIGR2s.length-1].followers||0)-(bmIGR2s[0].followers||0):null;
+      const bmFBRchTot=sum(bmFBR2s.map(r=>r.reach||0));
+      const bmIGRchTot=sum(bmIGR2s.map(r=>r.reach||0));
+      const bmFBEngTot=sum(bmFBR2s.map(r=>r.engagements||0));
+      const bmIGEngTot=sum(bmIGR2s.map(r=>r.engagements||0));
+      const bmM2=bmBR2.map(r=>r.month).sort();
+      const bmPer2Str=bmM2.length?`${bmM2[0]} — ${bmM2[bmM2.length-1]}`:(smPer2||'');
+      document.getElementById('bmSummaryContent').innerHTML=`
+        <div style="font-size:10px;color:var(--dim);margin-bottom:10px">ⓘ All totals calculated from monthly organic data · Tracking period: ${bmPer2Str}</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px">
+          ${smCard2('FB Follower Growth',bmFBFolG2,'var(--purple2)',bmFBFolG2!=null&&bmFBFolG2>=0?'+':'',bmPer2Str)}
+          ${smCard2('IG Follower Growth',bmIGFolG2,'var(--ig)',bmIGFolG2!=null&&bmIGFolG2>=0?'+':'',bmPer2Str)}
+        </div>
+        <div style="font-size:10px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:10px 0 6px">Cumulative Reach</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px">
+          ${smCard2('FB Total Reach',bmFBRchTot,'var(--fb)','',bmPer2Str)}
+          ${smCard2('IG Total Reach',bmIGRchTot,'var(--ig)','',bmPer2Str)}
+        </div>
+        <div style="font-size:10px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:10px 0 6px">Cumulative Engagement</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+          ${smCard2('FB Total Engagement',bmFBEngTot,'var(--orange)','',bmPer2Str)}
+          ${smCard2('IG Total Engagement',bmIGEngTot,'var(--yellow)','',bmPer2Str)}
+        </div>`;
+    }
+    return;
+  }
+  document.querySelectorAll('#panel-bm .chart-row.c-1,#panel-bm .chart-row.c-2').forEach(el=>el.style.display='');
+  if(bmPosCards)bmPosCards.style.display='';
+
+  // Position cards (only ER comparison — no rank)
+  document.getElementById('bmPosCards').innerHTML=`
+    <div class="bm-pos">
+      <div class="bm-pos-val" style="color:${fbERDiff>=0?'var(--mint)':'var(--red)'}">${fbERDiff>=0?'▲':'▼'} ${Math.abs(fbERDiff).toFixed(2)}%</div>
+      <div class="bm-pos-lbl">FB ER vs Industry Avg</div>
+      <div class="bm-pos-sub">Industry avg: ${iFBER.toFixed(2)}% · Yours: ${bFBER.toFixed(2)}%</div>
+    </div>
+    <div class="bm-pos">
+      <div class="bm-pos-val" style="color:${igERDiff>=0?'var(--mint)':'var(--red)'}">${igERDiff>=0?'▲':'▼'} ${Math.abs(igERDiff).toFixed(2)}%</div>
+      <div class="bm-pos-lbl">IG ER vs Industry Avg</div>
+      <div class="bm-pos-sub">Industry avg: ${iIGER.toFixed(2)}% · Yours: ${bIGER.toFixed(2)}%</div>
+    </div>`;
+
+  // Reach chart
+  dc('cBmReach');
+  CC['cBmReach']=new Chart(document.getElementById('cBmReach'),{type:'bar',data:{labels:['FB Avg Reach','IG Avg Reach'],datasets:[
+    {label:'Your Brand',data:[bA('reach','Facebook'),bA('reach','Instagram')],backgroundColor:'rgba(118,92,255,.65)',borderColor:'#765CFF',borderWidth:1,borderRadius:5},
+    {label:ind+' Average',data:[iA('reach','Facebook'),iA('reach','Instagram')],backgroundColor:'rgba(37,236,155,.38)',borderColor:'#25EC9B',borderWidth:1,borderRadius:5}
+  ]},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true,_barLabelNoPrefix:true}});
+
+  // Avg Engagement chart (separated from ER%)
+  dc('cBmEng');
+  CC['cBmEng']=new Chart(document.getElementById('cBmEng'),{type:'bar',data:{labels:['FB Avg Engagement','IG Avg Engagement'],datasets:[
+    {label:'Your Brand',data:[bA('engagements','Facebook'),bA('engagements','Instagram')],backgroundColor:'rgba(118,92,255,.65)',borderColor:'#765CFF',borderWidth:1,borderRadius:5},
+    {label:ind+' Average',data:[iA('engagements','Facebook'),iA('engagements','Instagram')],backgroundColor:'rgba(37,236,155,.38)',borderColor:'#25EC9B',borderWidth:1,borderRadius:5}
+  ]},options:{...mxo(C,{layout:{padding:{top:22}}}),_barLabels:true,_barLabelNoPrefix:true}});
+
+  // Avg ER% chart (separate)
+  dc('cBmEngER');
+  CC['cBmEngER']=new Chart(document.getElementById('cBmEngER'),{type:'bar',data:{labels:['FB Avg ER%','IG Avg ER%'],datasets:[
+    {label:'Your Brand',data:[bFBER,bIGER],backgroundColor:'rgba(118,92,255,.65)',borderColor:'#765CFF',borderWidth:1,borderRadius:5},
+    {label:ind+' Average',data:[iFBER,iIGER],backgroundColor:'rgba(37,236,155,.38)',borderColor:'#25EC9B',borderWidth:1,borderRadius:5}
+  ]},options:{...mxo(C,{layout:{padding:{top:22}},scales:{y:{ticks:{callback:v=>v.toFixed(2)+'%',color:tickC(),font:{size:10}}}}}),_barLabels:true,_barLabelNoPrefix:true}});
+
+  // Brand summary — always calculated from RAW_ORGANIC, no dependency on RAW_SUMMARY
+  {
+    const sm=RAW_SUMMARY.find(r=>r.brand===brand||r.brand.toLowerCase()===brand.toLowerCase());
+    const smPer=sm?.period||'';
+    function smCard(lbl,val,color,prefix='',sub=''){
+      const display=val!=null?(prefix+fmtFull(val)):'—';
+      return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px 14px"><div style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);font-weight:700;margin-bottom:6px">${lbl}</div><div style="font-size:18px;font-weight:800;color:${color}">${display}</div><div style="font-size:10px;color:var(--dim);margin-top:3px">${sub}</div></div>`;
+    }
+    const bmBR=RAW_ORGANIC.filter(r=>r.brand===brand&&inPd(r.month));
+    const bmFBRows=bmBR.filter(r=>r.platform==='Facebook').sort((a,b)=>a.month>b.month?1:-1);
+    const bmIGRows=bmBR.filter(r=>r.platform==='Instagram').sort((a,b)=>a.month>b.month?1:-1);
+    const bmFBFolGrowth=bmFBRows.length>=2?(bmFBRows[bmFBRows.length-1].followers||0)-(bmFBRows[0].followers||0):null;
+    const bmIGFolGrowth=bmIGRows.length>=2?(bmIGRows[bmIGRows.length-1].followers||0)-(bmIGRows[0].followers||0):null;
+    const bmFBReach=sum(bmFBRows.map(r=>r.reach||0));
+    const bmIGReach=sum(bmIGRows.map(r=>r.reach||0));
+    const bmFBEng=sum(bmFBRows.map(r=>r.engagements||0));
+    const bmIGEng=sum(bmIGRows.map(r=>r.engagements||0));
+    const bmMonths=bmBR.map(r=>r.month).sort();
+    const bmPeriodStr=bmMonths.length?`${bmMonths[0]} — ${bmMonths[bmMonths.length-1]}`:(smPer||'');
+    document.getElementById('bmSummaryContent').innerHTML=`
+      <div style="font-size:10px;color:var(--dim);margin-bottom:10px">ⓘ All totals calculated from monthly organic data · Tracking period: ${bmPeriodStr}</div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px">
+        ${smCard('FB Follower Growth',bmFBFolGrowth,'var(--purple2)',bmFBFolGrowth!=null&&bmFBFolGrowth>=0?'+':'',bmPeriodStr)}
+        ${smCard('IG Follower Growth',bmIGFolGrowth,'var(--ig)',bmIGFolGrowth!=null&&bmIGFolGrowth>=0?'+':'',bmPeriodStr)}
+      </div>
+      <div style="font-size:10px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:10px 0 6px">Cumulative Reach</div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px">
+        ${smCard('FB Total Reach',bmFBReach,'var(--fb)','',bmPeriodStr)}
+        ${smCard('IG Total Reach',bmIGReach,'var(--ig)','',bmPeriodStr)}
+      </div>
+      <div style="font-size:10px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:10px 0 6px">Cumulative Engagement</div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+        ${smCard('FB Total Engagement',bmFBEng,'var(--orange)','',bmPeriodStr)}
+        ${smCard('IG Total Engagement',bmIGEng,'var(--yellow)','',bmPeriodStr)}
+      </div>`;
+  }
+
+  // ── INSIGHTS ──────────────────────────────────────────────
+  document.getElementById('insightsContent').innerHTML=generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGER,bA,iA,['f&b','hotel','real estate'].includes(ind.toLowerCase()));
+}
+
+function generateInsights(ind,indRows,indBrands,brandRows,bFBER,bIGER,iFBER,iIGER,bA,iA,showIndustry){
+  const cRows=matchContent(brand).filter(r=>inPd(r.month));
+  const allM=filterPd(getMonths(brand));
+
+  // ── Brand-level metrics ──────────────────────────────────────
+  const bFBReach=bA('reach','Facebook'),bIGReach=bA('reach','Instagram');
+  const bFBEng=bA('engagements','Facebook'),bIGEng=bA('engagements','Instagram');
+
+  // Reach trend — last 3 months
+  const recent3=allM.slice(-3);
+  const fbReach3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Facebook');return r?r.reach:null;}).filter(v=>v!=null);
+  const igReach3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Instagram');return r?r.reach:null;}).filter(v=>v!=null);
+  const fbGrowing=fbReach3.length>=2&&fbReach3[fbReach3.length-1]>fbReach3[0];
+  const igGrowing=igReach3.length>=2&&igReach3[igReach3.length-1]>igReach3[0];
+
+  // ER trend — last 3 months
+  const fbER3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Facebook');return r?erV(r):null;}).filter(v=>v!=null);
+  const igER3=recent3.map(m=>{const r=brandRows.find(x=>x.month===m&&x.platform==='Instagram');return r?erV(r):null;}).filter(v=>v!=null);
+  const fbERGrowing=fbER3.length>=2&&fbER3[fbER3.length-1]>fbER3[0];
+  const igERGrowing=igER3.length>=2&&igER3[igER3.length-1]>igER3[0];
+
+  // Best platform by ER
+  const fbLeadsER=bFBER>=bIGER;
+
+  // Brand content analysis
+  const brandCe={};
+  cRows.forEach(r=>{if(r.category){brandCe[r.category]=brandCe[r.category]||{s:0,n:0};brandCe[r.category].s+=(r.engagement||0);brandCe[r.category].n++;}});
+  const brandTopCats=Object.entries(brandCe).sort((a,b)=>b[1].s/b[1].n-a[1].s/a[1].n).slice(0,3).map(([k])=>k);
+  const brandPT={};
+  cRows.forEach(r=>{if(r.post_type){brandPT[r.post_type]=brandPT[r.post_type]||{s:0,n:0};brandPT[r.post_type].s+=(r.engagement||0);brandPT[r.post_type].n++;}});
+  const topFormat=Object.entries(brandPT).sort((a,b)=>b[1].s/b[1].n-a[1].s/a[1].n)[0]?.[0];
+
+  // ── Insight 1: Reach & Audience ────────────────────────────
+  const reachColor=fbGrowing||igGrowing?'var(--mint)':'var(--orange)';
+  const ins1=`<div class="insight-card">
+    <div class="ins-label" style="color:${reachColor}">01 · Reach & Audience Performance</div>
+    <div class="ins-title">${brand} — ${fbGrowing&&igGrowing?'Reach growing on both platforms':fbGrowing?'Facebook reach trending up':'Instagram reach trending up' }${!fbGrowing&&!igGrowing?' — Reach softening across both platforms':''}</div>
+    <div class="ins-body">
+      Facebook average monthly reach is <strong>${fmtFull(Math.round(bFBReach))}</strong> with a ${fbGrowing?'<strong style="color:var(--mint)">upward</strong>':'<strong style="color:var(--orange)">softening</strong>'} trend over the last ${fbReach3.length} months.
+      Instagram average monthly reach is <strong>${fmtFull(Math.round(bIGReach))}</strong> with a ${igGrowing?'<strong style="color:var(--mint)">upward</strong>':'<strong style="color:var(--orange)">softening</strong>'} trend over the last ${igReach3.length} months.
+      ${bFBReach>bIGReach?`Facebook is the stronger reach channel, delivering <strong>${((bFBReach/bIGReach-1)*100).toFixed(0)}% more reach</strong> than Instagram on average.`:`Instagram is delivering comparable or stronger reach relative to Facebook for this brand.`}
+    </div>
+  </div>`;
+
+  // ── Insight 2: Engagement & Content ────────────────────────
+  const engColor=fbERGrowing||igERGrowing?'var(--purple2)':'var(--yellow)';
+  const ins2=`<div class="insight-card">
+    <div class="ins-label" style="color:${engColor}">02 · Engagement & Content Performance</div>
+    <div class="ins-title">${fbLeadsER?'Facebook':'Instagram'} leads in engagement rate — ${brandTopCats.length?`top content: ${brandTopCats.slice(0,2).join(' & ')}`:'content data limited'}</div>
+    <div class="ins-body">
+      Facebook average ER is <strong>${bFBER.toFixed(2)}%</strong> (${fbERGrowing?'<span style="color:var(--mint)">trending up</span>':'<span style="color:var(--orange)">trending down</span>'} over recent months).
+      Instagram average ER is <strong>${bIGER.toFixed(2)}%</strong> (${igERGrowing?'<span style="color:var(--mint)">trending up</span>':'<span style="color:var(--orange)">trending down</span>'} over recent months).
+      ${brandTopCats.length?`The highest-engaging content categories for ${brand} are <strong>${brandTopCats.join(', ')}</strong>.`:''}
+      ${topFormat?`<strong>${topFormat}</strong> is the best-performing post format based on engagement.`:''}
+    </div>
+  </div>`;
+
+  // ── Insight 3: Next Steps ───────────────────────────────────
+  const sugs=[];
+  if(!fbGrowing&&fbReach3.length>=2) sugs.push(`Facebook reach has softened over the last ${fbReach3.length} months. Review post frequency and consider boosting top organic content to recover reach.`);
+  if(!igGrowing&&igReach3.length>=2) sugs.push(`Instagram reach is declining. Increasing Reels output and collaborating with local creators or UGC can help expand reach organically.`);
+  if(bFBER<1) sugs.push(`Facebook ER% is below 1% — introducing interactive content formats (polls, questions, countdowns) can help lift engagement meaningfully.`);
+  if(bIGER<1) sugs.push(`Instagram ER% is below 1% — Stories with stickers, Reels series, and collab posts are proven to increase interaction rates.`);
+  if(brandTopCats.length) sugs.push(`Double down on <strong>${brandTopCats[0]}</strong> content — it consistently drives the highest engagement for ${brand}. Aim for at least 2 posts per month in this category.`);
+  if(bFBReach>bIGReach*3) sugs.push(`Instagram reach is significantly lower than Facebook. A dedicated IG content push — separate creative assets optimised for vertical formats — could help close the gap.`);
+  if(!sugs.length) sugs.push(`Performance is consistent across key metrics. Focus on maintaining content cadence and continue the current mix — no critical gaps require urgent action at this stage.`);
+
+  const ins3=`<div class="insight-card">
+    <div class="ins-label" style="color:var(--fb)">03 · Next Steps</div>
+    <div class="ins-title">Recommended actions based on ${brand}'s performance data</div>
+    <div style="margin-top:10px">${sugs.map((s,i)=>`<div class="sug-item"><span class="sug-num">${i+1}</span><div class="sug-txt">${s}</div></div>`).join('')}</div>
+  </div>`;
+
+  // ── Insight 4: Industry Comparison (F&B, Hotel, Real Estate only) ──
+  let ins4='';
+  if(showIndustry){
+    const iFBReach=iA('reach','Facebook'),iIGReach=iA('reach','Instagram');
+    const fbRchPct=iFBReach>0?((bFBReach-iFBReach)/iFBReach*100):0;
+    const igRchPct=iIGReach>0?((bIGReach-iIGReach)/iIGReach*100):0;
+    const fbERDiff=bFBER-iFBER,igERDiff=bIGER-iIGER;
+    const indCe={};
+    RAW_CONTENT.filter(r=>getInd(r.brand)===ind).forEach(r=>{
+      if(r.category){indCe[r.category]=indCe[r.category]||{s:0,n:0};indCe[r.category].s+=(r.engagement||0);indCe[r.category].n++;}
+    });
+    const indTopCats=Object.entries(indCe).sort((a,b)=>b[1].s/b[1].n-a[1].s/a[1].n).slice(0,3).map(([k])=>k);
+    const overlapCats=indTopCats.filter(c=>brandTopCats.includes(c));
+    const uniqueTopCats=brandTopCats.filter(c=>!indTopCats.includes(c));
+    const indColor=fbRchPct>=-10&&fbERDiff>=-0.2?'var(--mint)':'var(--orange)';
+    ins4=`<div class="insight-card">
+      <div class="ins-label" style="color:${indColor}">04 · ${ind} Industry Position</div>
+      <div class="ins-title">${brand} vs ${ind} average — ${fbRchPct>=-10&&fbERDiff>=-0.2?'performing in line with or above peers':'some gaps vs industry peers'}</div>
+      <div class="ins-body">
+        Facebook reach is <strong>${Math.abs(fbRchPct).toFixed(0)}% ${fbRchPct>=0?'above':'below'}</strong> the ${ind} average (${fmtFull(Math.round(bFBReach))} vs ${fmtFull(Math.round(iFBReach))}).
+        Instagram reach is <strong>${Math.abs(igRchPct).toFixed(0)}% ${igRchPct>=0?'above':'below'}</strong> the ${ind} average (${fmtFull(Math.round(bIGReach))} vs ${fmtFull(Math.round(iIGReach))}).
+        FB ER is <strong>${fbERDiff>=0?'+':''}${fbERDiff.toFixed(2)}%</strong> vs industry baseline of ${iFBER.toFixed(2)}%.
+        IG ER is <strong>${igERDiff>=0?'+':''}${igERDiff.toFixed(2)}%</strong> vs industry baseline of ${iIGER.toFixed(2)}%.
+        ${indTopCats.length?`Top-performing content categories across ${ind}: <strong>${indTopCats.join(', ')}</strong>.`:''}
+        ${overlapCats.length?`${brand} is already leveraging <strong>${overlapCats.join(', ')}</strong> — aligned with what drives engagement across the industry.`:''}
+        ${uniqueTopCats.length?`${brand}'s unique top categories — <strong>${uniqueTopCats.join(', ')}</strong> — are not the norm across ${ind}, which could be a differentiation advantage.`:''}
+      </div>
+    </div>`;
+  }
+
+  return ins1+ins2+ins3+ins4;
+}
+
+// ── PDF DOWNLOAD ──────────────────────────────────────────────
+function _boostChartFonts(){
+  _PDF_FONT_SCALE=1.4;
+  // Expand each chart container so larger fonts don't squeeze the plot area
+  document.querySelectorAll('.cw').forEach(el=>{
+    el._pdfOrigH=el.style.height;
+    el.style.height=(el.offsetHeight+55)+'px';
+  });
+  Object.values(CC).forEach(chart=>{
+    if(!chart) return;
+    if(chart.options.plugins?.legend?.labels?.font) chart.options.plugins.legend.labels.font.size=13;
+    if(chart.options.scales) Object.values(chart.options.scales).forEach(s=>{
+      if(s?.ticks?.font) s.ticks.font.size=12;
+    });
+    chart.resize();
+    chart.update('none');
+  });
+}
+function _restoreChartFonts(){
+  _PDF_FONT_SCALE=1;
+  document.querySelectorAll('.cw').forEach(el=>{
+    if(el._pdfOrigH!==undefined){el.style.height=el._pdfOrigH;delete el._pdfOrigH;}
+  });
+  Object.values(CC).forEach(chart=>{
+    if(!chart) return;
+    if(chart.options.plugins?.legend?.labels?.font) chart.options.plugins.legend.labels.font.size=11;
+    if(chart.options.scales) Object.values(chart.options.scales).forEach(s=>{
+      if(s?.ticks?.font) s.ticks.font.size=10;
+    });
+    chart.resize();
+    chart.update('none');
+  });
+}
+
+async function downloadPDF(panelId, sectionTitle){
+  const {jsPDF} = window.jspdf;
+  const overlay = document.getElementById('pdfOverlay');
+  const sub = document.getElementById('pdfModalSub');
+  const btn = document.getElementById('pdf-btn-'+panelId);
+  const panel = document.getElementById('panel-'+panelId);
+
+  // Show overlay
+  overlay.classList.add('show');
+  sub.textContent = 'Preparing export…';
+  btn.disabled = true;
+
+  try {
+    // Temporarily unconstrain the content area for full capture
+    const contentEl = document.querySelector('.content');
+    const origContentOverflow = contentEl.style.overflow;
+    const origContentHeight = contentEl.style.height;
+    const origPanelHeight = panel.style.height;
+    const origPanelOverflow = panel.style.overflow;
+
+    contentEl.style.overflow = 'visible';
+    contentEl.style.height = 'auto';
+    panel.style.height = 'auto';
+    panel.style.overflow = 'visible';
+
+    await new Promise(r => setTimeout(r, 120));
+    sub.textContent = 'Rendering charts…';
+
+    // A4 portrait: squeeze panel to 794px so capture = exactly A4 width
+    const A4_W = 794;
+    const origPanelWidth = panel.style.width;
+    const origPanelMaxWidth = panel.style.maxWidth;
+    panel.style.width = A4_W + 'px';
+    panel.style.maxWidth = A4_W + 'px';
+    Object.values(CC).forEach(ch=>ch&&ch.resize());
+    await new Promise(r => setTimeout(r, 200));
+
+    const PAGE_W = 210, PAGE_H = 297, MARGIN = 12;
+    const contentW = PAGE_W - MARGIN * 2;
+    const contentH = PAGE_H - MARGIN * 2;
+    const CAPTURE_W = A4_W;
+    const isDarkNow = document.documentElement.getAttribute('data-theme')==='dark';
+    const bgFill = isDarkNow ? '#111111' : '#F0F2F8';
+
+    // Helper: capture a canvas of the panel with some elements hidden
+    async function capturePanel(hideEls){
+      const origDisplays=hideEls.map(e=>e.style.display);
+      hideEls.forEach(e=>e.style.display='none');
+      await new Promise(r=>setTimeout(r,80));
+      const c = await html2canvas(panel,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:CAPTURE_W,logging:false});
+      hideEls.forEach((e,i)=>e.style.display=origDisplays[i]);
+      return c;
+    }
+
+    // Helper: add all pages from a canvas to pdf
+    let pageCount = 0;
+    const pdf = new jsPDF('p','mm','a4');
+    function addPageHeader(pageNum){
+      pdf.setFontSize(8);pdf.setTextColor(150);
+      pdf.text('The Chosen One Agency  ·  '+brand+' — '+sectionTitle+'  ·  '+periodLabel(), MARGIN, MARGIN-3);
+      pdf.text('Page '+pageNum, PAGE_W-MARGIN, MARGIN-3,{align:'right'});
+      pdf.setTextColor(30);
+    }
+    function addCanvasToPDF(canvas){
+      const imgH=(canvas.height/canvas.width)*contentW;
+      const srcPageH=(contentH/imgH)*canvas.height;
+      let srcY=0;
+      while(srcY<canvas.height){
+        if(pageCount>0) pdf.addPage();
+        pageCount++;
+        const srcH=Math.min(srcPageH,canvas.height-srcY);
+        const sliceH=(srcH/canvas.height)*imgH;
+        const slice=document.createElement('canvas');
+        slice.width=canvas.width;slice.height=srcH;
+        const ctx=slice.getContext('2d');
+        ctx.fillStyle=bgFill;ctx.fillRect(0,0,slice.width,slice.height);
+        ctx.drawImage(canvas,0,srcY,canvas.width,srcH,0,0,canvas.width,srcH);
+        addPageHeader(pageCount);
+        pdf.addImage(slice.toDataURL('image/png'),'PNG',MARGIN,MARGIN,contentW,sliceH);
+        srcY+=srcPageH;
+      }
+    }
+
+    // For Monthly Trends: capture Part1 (metrics+tables) and Part2 (content breakdown+top posts) separately
+    if(panelId==='mo'){
+      const breakEl=document.getElementById('pdf-break-mo');
+      // Collect all elements from breakEl onwards (part2)
+      const part2Els=[];
+      let el=breakEl;
+      while(el){part2Els.push(el);el=el.nextElementSibling;}
+      // Collect all elements before breakEl to hide for Part 2 capture (keep sec-hdr for title)
+      const part1HideEls=[];
+      el=panel.firstElementChild;
+      while(el&&el!==breakEl){
+        if(!el.classList.contains('sec-hdr')) part1HideEls.push(el);
+        el=el.nextElementSibling;
+      }
+      // Also hide the PDF button during both captures
+      const pdfBtnEl=document.getElementById('pdf-btn-'+panelId);
+      if(pdfBtnEl&&!part1HideEls.includes(pdfBtnEl)) part1HideEls.push(pdfBtnEl);
+
+      sub.textContent='Capturing Monthly Performance…';
+      const canvas1=await capturePanel(part2Els);
+
+      sub.textContent='Capturing Content Breakdown…';
+      const canvas2=await capturePanel(part1HideEls);
+
+      // Restore panel width, charts, and layout
+      panel.style.width=origPanelWidth; panel.style.maxWidth=origPanelMaxWidth;
+      Object.values(CC).forEach(ch=>ch&&ch.resize());
+      contentEl.style.overflow=origContentOverflow;contentEl.style.height=origContentHeight;
+      panel.style.height=origPanelHeight;panel.style.overflow=origPanelOverflow;
+
+      sub.textContent='Building PDF…';
+      await new Promise(r=>setTimeout(r,40));
+      addCanvasToPDF(canvas1);
+      addCanvasToPDF(canvas2);
+
+    } else {
+      // Other panels: single capture
+      const canvas = await html2canvas(panel,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:CAPTURE_W,logging:false});
+
+      // Restore panel width, charts, and layout
+      panel.style.width=origPanelWidth; panel.style.maxWidth=origPanelMaxWidth;
+      Object.values(CC).forEach(ch=>ch&&ch.resize());
+      contentEl.style.overflow=origContentOverflow;contentEl.style.height=origContentHeight;
+      panel.style.height=origPanelHeight;panel.style.overflow=origPanelOverflow;
+
+      sub.textContent='Building PDF…';
+      await new Promise(r=>setTimeout(r,40));
+      addCanvasToPDF(canvas);
+    }
+
+    // Add footer on last page
+    pdf.setFontSize(7);
+    pdf.setTextColor(120);
+    const now = new Date();
+    pdf.text('Generated by TCO Data Hub  ·  '+now.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}), PAGE_W/2, PAGE_H - 5, {align:'center'});
+
+    const filename = `${brand} - ${sectionTitle}${(periodFrom==='all'&&periodTo==='all')?'':' - '+periodLabel().replace(/[→\/]/g,'to').replace(/\s+/g,' ')} - TCO.pdf`;
+    pdf.save(filename);
+
+  } catch(err){
+    console.error('PDF error:', err);
+    alert('PDF generation failed. Please try again.');
+  } finally {
+    overlay.classList.remove('show');
+    btn.disabled = false;
+  }
+}
+
+// ── PAID MEDIA ────────────────────────────────────────────────
+function onPMBrandChange(){
+  paidBrand=document.getElementById('pmBrandSel')?.value||'all';
+  buildPMMonthSelect();renderPM();
+}
+function buildPMMonthSelect(){
+  const rows=paidBrand==='all'?RAW_PAID:RAW_PAID.filter(r=>r.brand===paidBrand);
+  const months=['all',...new Set(rows.map(r=>r.month).filter(Boolean))].sort((a,b)=>a==='all'?-1:b==='all'?1:a.localeCompare(b));
+  const sel=document.getElementById('pmMonthSel');if(!sel)return;
+  const cur=sel.value;sel.innerHTML='';
+  months.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m==='all'?'All Months':fmtM(m);sel.appendChild(o);});
+  sel.value=months.includes(cur)?cur:'all';
+}
+function renderPM(){
+  const C=getChartOpts();
+  const pmMonth=document.getElementById('pmMonthSel')?.value||'all';
+  let rows=paidBrand==='all'?RAW_PAID:RAW_PAID.filter(r=>r.brand===paidBrand);
+  if(pmMonth!=='all')rows=rows.filter(r=>r.month===pmMonth);
+
+  const badge=document.getElementById('pm-b');
+  if(badge)badge.textContent=(paidBrand==='all'?'All Brands':paidBrand)+' · '+(pmMonth==='all'?'All Months':fmtM(pmMonth));
+
+  // ── KPI cards ──
+  const totalSpend=rows.reduce((s,r)=>s+(r.spend||0),0);
+  const totalResults=rows.reduce((s,r)=>s+(r.results||0),0);
+  const totalImpr=rows.reduce((s,r)=>s+(r.impressions||0),0);
+  const cprs=rows.filter(r=>r.cpr!=null&&r.cpr>0&&r.cpr<1e6).map(r=>r.cpr);
+  const avgCPR=cprs.length?cprs.reduce((a,b)=>a+b,0)/cprs.length:null;
+  const cpms=rows.filter(r=>r.cpm!=null&&r.cpm>0).map(r=>r.cpm);
+  const avgCPM=cpms.length?cpms.reduce((a,b)=>a+b,0)/cpms.length:null;
+  const kpiEl=document.getElementById('pm-kpi-row');
+  if(kpiEl)kpiEl.innerHTML=[
+    ['Total Spend ฿',totalSpend>=1000?(totalSpend/1000).toFixed(1)+'K ฿':Math.round(totalSpend)+'฿','--pkpi-c:var(--purple)'],
+    ['Total Results',totalResults>=1000?(totalResults/1000).toFixed(1)+'K':Math.round(totalResults),'--pkpi-c:var(--mint)'],
+    ['Impressions',totalImpr>=1e6?(totalImpr/1e6).toFixed(1)+'M':totalImpr>=1000?(totalImpr/1000).toFixed(0)+'K':Math.round(totalImpr),'--pkpi-c:var(--fb)'],
+    ['Avg CPR ฿',avgCPR!=null?avgCPR.toFixed(2)+'฿':'–','--pkpi-c:var(--orange)'],
+    ['Avg CPM ฿',avgCPM!=null?avgCPM.toFixed(2)+'฿':'–','--pkpi-c:var(--yellow)'],
+  ].map(([label,val,style])=>`<div class="pkpi" style="${style}"><div style="font-size:10px;color:var(--dim);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px">${label}</div><div style="font-size:20px;font-weight:800;color:var(--pkpi-c,var(--text))">${val}</div></div>`).join('');
+
+  // ── Monthly spend bar chart ──
+  const byMonth={};
+  rows.forEach(r=>{if(!r.month||!r.spend)return;byMonth[r.month]=(byMonth[r.month]||0)+r.spend;});
+  const mLabels=Object.keys(byMonth).sort();
+  dc('cPMSpend');
+  const ctxS=document.getElementById('cPMSpend');if(ctxS){
+    CC['cPMSpend']=new Chart(ctxS,{type:'bar',data:{labels:mLabels.map(fmtM),datasets:[{label:'Spend ฿',data:mLabels.map(m=>Math.round(byMonth[m])),backgroundColor:'rgba(118,92,255,.6)',borderColor:'#765CFF',borderWidth:1.5,borderRadius:4}]},options:mxo(C,{plugins:{legend:{display:false}},scales:{x:{ticks:{color:tickC(),font:{size:10}}},y:{ticks:{color:tickC(),font:{size:10},callback:v=>v>=1000?(v/1000).toFixed(0)+'K':v}}}})});
+  }
+
+  // ── Campaign type doughnut ──
+  const byCamp={};
+  rows.forEach(r=>{if(!r.campaign_type||!r.spend)return;byCamp[r.campaign_type]=(byCamp[r.campaign_type]||0)+r.spend;});
+  const campKeys=Object.keys(byCamp).sort((a,b)=>byCamp[b]-byCamp[a]);
+  const PIE_COLORS=['#765CFF','#25EC9B','#4a7fe8','#E1306C','#FF9A3C','#FFD93D','#FF5C5C','#9B85FF'];
+  dc('cPMCampaign');
+  const ctxC=document.getElementById('cPMCampaign');if(ctxC&&campKeys.length){
+    CC['cPMCampaign']=new Chart(ctxC,{type:'doughnut',data:{labels:campKeys,datasets:[{data:campKeys.map(k=>Math.round(byCamp[k])),backgroundColor:PIE_COLORS.slice(0,campKeys.length),borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{color:tickC(),font:{size:10},boxWidth:10,padding:8}},tooltip:{callbacks:{label:ctx=>`฿${Math.round(ctx.raw).toLocaleString()}`}}}}});
+  }
+
+  // ── CPR trend line ──
+  const cprByMonth={};const cprCnt={};
+  rows.forEach(r=>{if(!r.month||r.cpr==null||r.cpr<=0||r.cpr>1e6)return;cprByMonth[r.month]=(cprByMonth[r.month]||0)+r.cpr;cprCnt[r.month]=(cprCnt[r.month]||0)+1;});
+  dc('cPMCpr');
+  const ctxR=document.getElementById('cPMCpr');if(ctxR&&mLabels.length){
+    CC['cPMCpr']=new Chart(ctxR,{type:'line',data:{labels:mLabels.map(fmtM),datasets:[{label:'Avg CPR ฿',data:mLabels.map(m=>cprCnt[m]?+(cprByMonth[m]/cprCnt[m]).toFixed(2):null),borderColor:'#25EC9B',backgroundColor:'rgba(37,236,155,.12)',tension:.3,pointRadius:4,fill:true}]},options:mxo(C,{plugins:{legend:{display:false}}})});
+  }
+
+  // ── CPM trend line ──
+  const cpmByMonth={};const cpmCnt={};
+  rows.forEach(r=>{if(!r.month||r.cpm==null||r.cpm<=0)return;cpmByMonth[r.month]=(cpmByMonth[r.month]||0)+r.cpm;cpmCnt[r.month]=(cpmCnt[r.month]||0)+1;});
+  dc('cPMCpm');
+  const ctxM=document.getElementById('cPMCpm');if(ctxM&&mLabels.length){
+    CC['cPMCpm']=new Chart(ctxM,{type:'line',data:{labels:mLabels.map(fmtM),datasets:[{label:'Avg CPM ฿',data:mLabels.map(m=>cpmCnt[m]?+(cpmByMonth[m]/cpmCnt[m]).toFixed(2):null),borderColor:'#4a7fe8',backgroundColor:'rgba(74,127,232,.12)',tension:.3,pointRadius:4,fill:true}]},options:mxo(C,{plugins:{legend:{display:false}}})});
+  }
+
+  // ── Detail table ──
+  const tbl=document.getElementById('pmTable');if(!tbl)return;
+  if(!rows.length){tbl.innerHTML='<div class="no-data">No paid media data for this selection.</div>';return;}
+  // Group by month+brand for table
+  const grouped={};
+  rows.forEach(r=>{
+    const key=`${r.month}||${r.brand}`;
+    if(!grouped[key])grouped[key]={month:r.month,brand:r.brand,industry:r.industry,spend:0,results:0,impressions:0,cprs:[],cpms:[]};
+    grouped[key].spend+=(r.spend||0);
+    grouped[key].results+=(r.results||0);
+    grouped[key].impressions+=(r.impressions||0);
+    if(r.cpr!=null&&r.cpr>0&&r.cpr<1e6)grouped[key].cprs.push(r.cpr);
+    if(r.cpm!=null&&r.cpm>0)grouped[key].cpms.push(r.cpm);
+  });
+  const trows=Object.values(grouped).sort((a,b)=>a.month<b.month?1:a.month>b.month?-1:a.brand.localeCompare(b.brand));
+  tbl.innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:12px">
+  <thead><tr style="border-bottom:2px solid var(--border);color:var(--dim)">
+    <th style="text-align:left;padding:7px 10px">Month</th>
+    <th style="text-align:left;padding:7px 10px">Brand</th>
+    <th style="text-align:left;padding:7px 10px">Industry</th>
+    <th style="text-align:right;padding:7px 10px">Spend ฿</th>
+    <th style="text-align:right;padding:7px 10px">Results</th>
+    <th style="text-align:right;padding:7px 10px">Impressions</th>
+    <th style="text-align:right;padding:7px 10px">Avg CPR ฿</th>
+    <th style="text-align:right;padding:7px 10px">Avg CPM ฿</th>
+  </tr></thead>
+  <tbody>
+  ${trows.map((r,i)=>`<tr style="border-bottom:1px solid var(--border);background:${i%2===0?'var(--card)':'var(--card2)'}">
+    <td style="padding:7px 10px;font-weight:600;color:var(--purple)">${fmtM(r.month)}</td>
+    <td style="padding:7px 10px">${r.brand||'—'}</td>
+    <td style="padding:7px 10px;color:var(--dim)">${r.industry||'—'}</td>
+    <td style="padding:7px 10px;text-align:right;font-weight:600">฿${Math.round(r.spend).toLocaleString()}</td>
+    <td style="padding:7px 10px;text-align:right">${Math.round(r.results).toLocaleString()}</td>
+    <td style="padding:7px 10px;text-align:right">${r.impressions>=1000?(r.impressions/1000).toFixed(0)+'K':Math.round(r.impressions)}</td>
+    <td style="padding:7px 10px;text-align:right">${r.cprs.length?(r.cprs.reduce((a,b)=>a+b,0)/r.cprs.length).toFixed(2):'—'}</td>
+    <td style="padding:7px 10px;text-align:right">${r.cpms.length?(r.cpms.reduce((a,b)=>a+b,0)/r.cpms.length).toFixed(2):'—'}</td>
+  </tr>`).join('')}
+  </tbody></table>`;
+}
+
+// ── START ─────────────────────────────────────────────────────
+// Guard: the sheet script can leak a date into the industry column when a row has a blank Platform cell
+function sanitizeIndustry(){
+  const VALID=new Set(['REAL ESTATE','F&B','HOTEL','OTHER INDUSTRY']);
+  const byBrand={};
+  RAW_ORGANIC.forEach(r=>{ if(VALID.has(r.industry)){ (byBrand[r.brand]=byBrand[r.brand]||{})[r.industry]=((byBrand[r.brand]||{})[r.industry]||0)+1; } });
+  const pick=b=>{const o=byBrand[b];if(!o)return null;return Object.keys(o).sort((a,c)=>o[c]-o[a])[0];};
+  const fromOther=b=>{
+    const s=RAW_SUMMARY.find(x=>x.brand===b&&VALID.has(x.industry)); if(s)return s.industry;
+    const c=RAW_CONTENT.find(x=>x.brand===b&&VALID.has(x.industry)); return c?c.industry:null;
+  };
+  RAW_ORGANIC.forEach(r=>{ if(!VALID.has(r.industry)) r.industry=pick(r.brand)||fromOther(r.brand)||'OTHER INDUSTRY'; });
+}
+
+async function loadData(){
+  const overlay=document.getElementById('dataLoading');
+  const sub=document.getElementById('dataLoadingSub');
+  // Try Apps Script first, fall back to local data.json
+  let loaded=false;
+  if(DATA_URL&&DATA_URL!=='PASTE_YOUR_APPS_SCRIPT_URL_HERE'){
+    try{
+      if(sub) sub.textContent='Fetching latest data from Google Sheets…';
+      const res=await fetch(DATA_URL+'?t='+Date.now());
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const d=await res.json();
+      RAW_ORGANIC=Array.isArray(d.organic)?d.organic:[];
+      RAW_CONTENT=Array.isArray(d.content)?d.content:[];
+      RAW_SUMMARY=Array.isArray(d.summary)?d.summary:[];
+      RAW_PAID   =Array.isArray(d.paid)?d.paid:[];
+      // Fill gaps: add organic rows that data.json has but the live sheet feed does not (live feed always wins)
+      try{
+        const fr=await fetch('data.json?t='+Date.now());
+        if(fr.ok){
+          const fd=await fr.json();
+          const have=new Set(RAW_ORGANIC.map(r=>r.month+'|'+String(r.brand).trim().toLowerCase()+'|'+r.platform));
+          (Array.isArray(fd.organic)?fd.organic:[]).forEach(r=>{
+            if(!have.has(r.month+'|'+String(r.brand).trim().toLowerCase()+'|'+r.platform)) RAW_ORGANIC.push(r);
+          });
+        }
+      }catch(e){console.warn('data.json gap-fill skipped:',e);}
+      sanitizeIndustry();
+      if(sub) sub.textContent='Live data loaded — '+RAW_ORGANIC.length+' organic records, '+RAW_PAID.length+' paid rows';
+      loaded=true;
+    }catch(err){
+      console.warn('Apps Script failed, trying local data.json:',err);
+    }
+  }
+  if(!loaded){
+    try{
+      if(sub) sub.textContent='Loading local data…';
+      const res=await fetch('data.json?t='+Date.now());
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const d=await res.json();
+      RAW_ORGANIC=Array.isArray(d.organic)?d.organic:[];
+      RAW_CONTENT=Array.isArray(d.content)?d.content:[];
+      RAW_SUMMARY=Array.isArray(d.summary)?d.summary:[];
+      RAW_PAID   =Array.isArray(d.paid)?d.paid:[];
+      sanitizeIndustry();
+      if(sub) sub.textContent='Data loaded — '+RAW_ORGANIC.length+' organic, '+RAW_PAID.length+' paid rows';
+    }catch(err){
+      console.error('Data load failed:',err);
+      if(sub) sub.textContent='⚠ Could not load data: '+err.message;
+      await new Promise(r=>setTimeout(r,2000));
+    }
+  }
+  if(overlay) overlay.style.display='none';
+  init();
+}
+loadData();
+
+async function downloadAllPDF(){
+  const {jsPDF}=window.jspdf;
+  const overlay=document.getElementById('pdfOverlay');
+  const sub=document.getElementById('pdfModalSub');
+  const btn=document.getElementById('export-all-btn');
+  overlay.classList.add('show');
+  btn.disabled=true;
+
+  const A4_W=794, PAGE_W=210, PAGE_H=297, MARGIN=12;
+  const contentW=PAGE_W-MARGIN*2, contentH=PAGE_H-MARGIN*2;
+  const isDarkNow=document.documentElement.getAttribute('data-theme')==='dark';
+  const bgFill=isDarkNow?'#111111':'#F0F2F8';
+  const pdf=new jsPDF('p','mm','a4');
+  let pageCount=0;
+
+  const PANEL_CHARTS={
+    ov:['cReach','cER','cFoll'],
+    mo:['cFBMo','cIGMo','cEngSplit','cOvB'],
+    cb:['cCatEng_org','cCatEng_boost'],
+    bm:['cBmReach','cBmEng','cBmEngER']
+  };
+  const SECTIONS=[
+    {id:'ov',title:'Overview',render:renderOV},
+    {id:'mo',title:'Monthly Performance',render:renderMO},
+    {id:'cb',title:'Content Breakdown',render:renderCB},
+    {id:'bm',title:'Benchmark',render:renderBM}
+  ];
+
+  function hdr(pageNum,title){
+    pdf.setFontSize(8);pdf.setTextColor(150);
+    pdf.text('The Chosen One Agency  ·  '+brand+' — '+title+'  ·  '+periodLabel(),MARGIN,MARGIN-3);
+    pdf.text('Page '+pageNum,PAGE_W-MARGIN,MARGIN-3,{align:'right'});
+    pdf.setTextColor(30);
+  }
+  function addCanvas(canvas,title){
+    const imgH=(canvas.height/canvas.width)*contentW;
+    const srcPageH=(contentH/imgH)*canvas.height;
+    let srcY=0;
+    while(srcY<canvas.height){
+      if(pageCount>0)pdf.addPage();
+      pageCount++;
+      const srcH=Math.min(srcPageH,canvas.height-srcY);
+      const sliceH=(srcH/canvas.height)*imgH;
+      const sl=document.createElement('canvas');
+      sl.width=canvas.width;sl.height=srcH;
+      const ctx=sl.getContext('2d');
+      ctx.fillStyle=bgFill;ctx.fillRect(0,0,sl.width,sl.height);
+      ctx.drawImage(canvas,0,srcY,canvas.width,srcH,0,0,canvas.width,srcH);
+      hdr(pageCount,title);
+      pdf.addImage(sl.toDataURL('image/png'),'PNG',MARGIN,MARGIN,contentW,sliceH);
+      srcY+=srcPageH;
+    }
+  }
+  async function snap(panel,hideEls=[]){
+    const od=hideEls.map(e=>e.style.display);
+    hideEls.forEach(e=>e.style.display='none');
+    await new Promise(r=>setTimeout(r,80));
+    const c=await html2canvas(panel,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:A4_W,logging:false});
+    hideEls.forEach((e,i)=>e.style.display=od[i]);
+    return c;
+  }
+
+  // Remember which panel is currently active so we can restore it
+  const origActivePanel=document.querySelector('.panel.active');
+  const origActivePanelId=origActivePanel?origActivePanel.id.replace('panel-',''):'ov';
+
+  // Disable animations so charts draw instantly when panels are rendered
+  Chart.defaults.animation=false;
+
+  try{
+    const contentEl=document.querySelector('.content');
+    for(const sec of SECTIONS){
+      sub.textContent='Capturing '+sec.title+'…';
+
+      // Step 1: make panel visible (CSS only, no render yet)
+      document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+      document.getElementById('panel-'+sec.id).classList.add('active');
+      const tabEl=document.getElementById('tab-'+sec.id);
+      if(tabEl)tabEl.classList.add('active');
+
+      // Step 2: wait for browser to layout the now-visible panel (so canvases have real dimensions)
+      await new Promise(r=>setTimeout(r,80));
+
+      // Step 3: render charts now that panel has correct dimensions
+      sec.render();
+      await new Promise(r=>setTimeout(r,200));
+
+      const panel=document.getElementById('panel-'+sec.id);
+      const charts=PANEL_CHARTS[sec.id];
+
+      // Step 4: squeeze to A4 width and force resize
+      const oco=contentEl.style.overflow,och=contentEl.style.height;
+      const oph=panel.style.height,opo=panel.style.overflow;
+      const opw=panel.style.width,opmw=panel.style.maxWidth;
+      contentEl.style.overflow='visible';contentEl.style.height='auto';
+      panel.style.height='auto';panel.style.overflow='visible';
+      panel.style.width=A4_W+'px';panel.style.maxWidth=A4_W+'px';
+      charts.forEach(id=>{if(CC[id]){CC[id].resize();CC[id].update('none');}});
+      await new Promise(r=>setTimeout(r,100));
+
+      // Hide PDF buttons during capture
+      const pdfBtns=[...panel.querySelectorAll('.pdf-btn')];
+
+      if(sec.id==='mo'){
+        const breakEl=document.getElementById('pdf-break-mo');
+        const part2=[],part1=[];
+        let el=breakEl;
+        while(el){part2.push(el);el=el.nextElementSibling;}
+        el=panel.firstElementChild;
+        while(el&&el!==breakEl){if(!el.classList.contains('sec-hdr'))part1.push(el);el=el.nextElementSibling;}
+        [...pdfBtns].forEach(b=>{if(!part1.includes(b))part1.push(b);});
+        addCanvas(await snap(panel,part2),sec.title);
+        addCanvas(await snap(panel,part1),sec.title);
+      } else {
+        addCanvas(await snap(panel,pdfBtns),sec.title);
+      }
+
+      // Restore panel size
+      panel.style.width=opw;panel.style.maxWidth=opmw;
+      contentEl.style.overflow=oco;contentEl.style.height=och;
+      panel.style.height=oph;panel.style.overflow=opo;
+      charts.forEach(id=>{if(CC[id]){CC[id].resize();CC[id].update('none');}});
+    }
+
+    // Footer
+    pdf.setFontSize(7);pdf.setTextColor(120);
+    const now=new Date();
+    pdf.text('Generated by TCO Data Hub  ·  '+now.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}),PAGE_W/2,PAGE_H-5,{align:'center'});
+
+    sub.textContent='Saving…';
+    pdf.save((brand||'report').replace(/\s+/g,'-')+((periodFrom==='all'&&periodTo==='all')?'':'-'+periodLabel().replace(/[→\/]/g,'to').replace(/\s+/g,'-'))+'-full-report.pdf');
+
+  }catch(err){
+    console.error('Export All error:',err);
+    sub.textContent='Error: '+err.message;
+    await new Promise(r=>setTimeout(r,2000));
+  }finally{
+    // Restore animations and the panel the user was on
+    Chart.defaults.animation={duration:1000};
+    showPanel(origActivePanelId);
+    overlay.classList.remove('show');
+    btn.disabled=false;
+  }
+}
+</script>
+</body>
+</html>
