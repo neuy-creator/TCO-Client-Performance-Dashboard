@@ -120,6 +120,10 @@ tr:hover td{background:rgba(118,92,255,.04)}
 .tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
 .tfb{background:rgba(74,127,232,.2);color:#7fa3e0}
 .tig{background:rgba(225,48,108,.15);color:#f07}
+.grp-row td{padding:9px 10px;background:var(--card2);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text);letter-spacing:.3px}
+.grp-row .grp-t{margin-left:6px}
+.more-btn{padding:4px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--purple2);font-size:11px;font-weight:600;cursor:pointer}
+.more-btn:hover{border-color:var(--purple2);background:rgba(118,92,255,.07)}
 .torg{background:rgba(37,236,155,.12);color:var(--mint)}
 .tboost{background:rgba(118,92,255,.15);color:var(--purple2)}
 /* GROWTH BADGES */
@@ -967,6 +971,7 @@ function renderCB(){
   renderCatEngBar('cCatEng_org', orgRows);
   renderCatEngBar('cCatEng_boost', boostRows);
 
+  postExpand={};
   renderTopPosts();
 }
 
@@ -977,17 +982,28 @@ function setPostFilter(f){
   document.getElementById('ft-'+(f==='all'?'all':f==='Organic'?'org':'boost')).classList.add('active');
   renderTopPosts();
 }
+const POST_TOP_N=5;
+let postExpand={};
+function togglePostMore(type){postExpand[type]=!postExpand[type];renderTopPosts();}
 function renderTopPosts(){
   const sortKey=document.getElementById('postSort')?.value||'engagement';
-  let rows=matchContent(brand).filter(r=>inPd(r.month));
-  if(postTypeFilter!=='all')rows=rows.filter(r=>r.type===postTypeFilter);
-  rows=rows.filter(r=>r[sortKey]!=null).sort((a,b)=>b[sortKey]-a[sortKey]).slice(0,15);
-  if(!rows.length){document.getElementById('topPostsTable').innerHTML='<div class="no-data">No posts found for this selection</div>';return;}
-  let t='<table><thead><tr><th>Title</th><th>Platform</th><th>Type</th><th>Category</th><th>Format</th><th style="background:rgba(255,154,60,.12);color:var(--orange)">Engagement</th><th style="background:rgba(118,92,255,.1);color:var(--purple2)">Reach</th><th>Views</th></tr></thead><tbody>';
-  rows.forEach(r=>{
-    const link=r.link&&r.link.startsWith('http')?`<a href="${r.link}" target="_blank" style="color:var(--purple2)">${r.title||'View Post'}</a>`:r.title||'—';
-    t+=`<tr>
+  const all=matchContent(brand).filter(r=>inPd(r.month)&&r[sortKey]!=null);
+  const wrap=document.getElementById('topPostsTable');
+  const groups=(postTypeFilter==='all'?['Organic','Boosted']:[postTypeFilter]).map(type=>({type,rows:all.filter(r=>r.type===type).sort((a,b)=>b[sortKey]-a[sortKey])}));
+  if(!groups.some(g=>g.rows.length)){wrap.innerHTML='<div class="no-data">No posts found for this selection</div>';return;}
+  const NC=9;
+  let t='<table><thead><tr><th>Title</th><th>Month</th><th>Platform</th><th>Type</th><th>Category</th><th>Format</th><th style="background:rgba(255,154,60,.12);color:var(--orange)">Engagement</th><th style="background:rgba(118,92,255,.1);color:var(--purple2)">Reach</th><th>Views</th></tr></thead><tbody>';
+  groups.forEach(g=>{
+    const open=!!postExpand[g.type];
+    const shown=open?g.rows:g.rows.slice(0,POST_TOP_N);
+    const lbl=sortKey==='engagement'?'engagement':sortKey;
+    t+=`<tr class="grp-row"><td colspan="${NC}"><span class="tag ${g.type==='Organic'?'torg':'tboost'}">${g.type}</span> <span class="grp-t">${open?'All '+g.type.toLowerCase()+' posts':'Top '+Math.min(POST_TOP_N,g.rows.length)+' '+g.type.toLowerCase()+(g.rows.length===1?' post':' posts')} by ${lbl}</span></td></tr>`;
+    if(!g.rows.length){t+=`<tr><td colspan="${NC}" style="color:var(--dim);font-size:11px;font-style:italic">No ${g.type.toLowerCase()} posts in this period.</td></tr>`;return;}
+    shown.forEach(r=>{
+      const link=r.link&&r.link.startsWith('http')?`<a href="${r.link}" target="_blank" style="color:var(--purple2)">${r.title||'View Post'}</a>`:r.title||'—';
+      t+=`<tr>
       <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${link}</td>
+      <td style="font-size:11px;color:var(--dim);white-space:nowrap">${fmtM(r.month)}</td>
       <td><span class="tag ${r.platform==='Facebook'?'tfb':'tig'}">${r.platform==='Facebook'?'FB':'IG'}</span></td>
       <td><span class="tag ${r.type==='Organic'?'torg':'tboost'}">${r.type||'—'}</span></td>
       <td style="font-size:11px;color:var(--dim)">${r.category||'—'}</td>
@@ -996,8 +1012,12 @@ function renderTopPosts(){
       <td style="font-weight:600;color:var(--purple2);background:rgba(118,92,255,.05)">${fmtFull(r.reach)}</td>
       <td style="color:var(--dim)">${fmt(r.views)}</td>
     </tr>`;
+    });
+    if(g.rows.length>POST_TOP_N){
+      t+=`<tr class="more-row"><td colspan="${NC}" style="text-align:center;padding:6px"><button class="more-btn" onclick="togglePostMore('${g.type}')">${open?'Show less':'Show more ('+(g.rows.length-POST_TOP_N)+' more)'}</button></td></tr>`;
+    }
   });
-  document.getElementById('topPostsTable').innerHTML=t+'</tbody></table>';
+  wrap.innerHTML=t+'</tbody></table>';
 }
 
 // ── BENCHMARK ─────────────────────────────────────────────────
@@ -1471,7 +1491,7 @@ async function downloadPDF(panelId, sectionTitle){
     flow.title = sectionTitle;
 
     sub.textContent='Capturing '+sectionTitle+'…';
-    const cap = await captureBlocks(panel,[...panel.querySelectorAll('.pdf-btn')],A4_W,isDarkNow);
+    const cap = await captureBlocks(panel,[...panel.querySelectorAll('.pdf-btn,.more-row')],A4_W,isDarkNow);
 
     // Restore panel width, charts, and layout
     panel.style.width=origPanelWidth; panel.style.maxWidth=origPanelMaxWidth;
@@ -1753,7 +1773,7 @@ async function downloadAllPDF(){
       await new Promise(r=>setTimeout(r,100));
 
       // Hide PDF buttons during capture
-      const pdfBtns=[...panel.querySelectorAll('.pdf-btn')];
+      const pdfBtns=[...panel.querySelectorAll('.pdf-btn,.more-row')];
 
       flow.title=sec.title;
       flow.addBlocks(await captureBlocks(panel,pdfBtns,A4_W,isDarkNow));
