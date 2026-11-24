@@ -536,12 +536,25 @@ function getURLBrandParam(){
 const barLabelPlugin={
   id:'barLabels',
   afterDatasetsDraw(chart){
-    if(!chart.options._barLabels)return;
+    if(!chart.options._barLabels&&!chart.options._lineLabels)return;
     const{ctx}=chart;
     const isDark=document.documentElement.getAttribute('data-theme')==='dark';
     chart.data.datasets.forEach((ds,i)=>{
       const meta=chart.getDatasetMeta(i);
-      if(meta.type!=='bar'||!meta.visible)return;
+      if(meta.type==='line'&&chart.options._lineLabels&&meta.visible){
+        meta.data.forEach((pt,j)=>{
+          const val=ds.data[j];
+          if(val==null)return;
+          ctx.save();
+          ctx.fillStyle=ds.borderColor;
+          ctx.font=`bold ${Math.round(10*_PDF_FONT_SCALE)}px system-ui,sans-serif`;
+          ctx.textAlign='center';ctx.textBaseline='bottom';
+          ctx.fillText(fmt(val),pt.x,pt.y-7);
+          ctx.restore();
+        });
+        return;
+      }
+      if(meta.type!=='bar'||!meta.visible||!chart.options._barLabels)return;
       meta.data.forEach((bar,j)=>{
         const val=ds.data[j];
         if(val==null||val===0)return;
@@ -832,7 +845,7 @@ function renderMO(){
     CC[id]=new Chart(document.getElementById(id),{type:'bar',data:{labels:months.map(fmtM),datasets:[
       {label:'Reach',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform===plat);return r?r.reach:null;}),backgroundColor:'rgba(118,92,255,.5)',borderColor:'#765CFF',borderWidth:1,borderRadius:3},
       {label:'Engagements',data:months.map(m=>{const r=rows.find(x=>x.month===m&&x.platform===plat);return r?r.engagements:null;}),type:'line',borderColor:['#4a7fe8','#E1306C'][pi],backgroundColor:'transparent',borderWidth:2,pointRadius:3,tension:.3,yAxisID:'y1',spanGaps:true}
-    ]},options:mxo(C,{interaction:{mode:'index',intersect:false},scales:{y:{position:'left'},y1:{position:'right',grid:{drawOnChartArea:false},ticks:{color:tickC(),font:{size:10}}}}})});
+    ]},options:{...mxo(C,{interaction:{mode:'index',intersect:false},layout:{padding:{top:20}},scales:{y:{position:'left'},y1:{position:'right',grace:'22%',grid:{drawOnChartArea:false},ticks:{color:tickC(),font:{size:10}}}}}),_lineLabels:true}});
   });
 
   // Total Engagement — Organic vs Boosted (fallback to FB vs IG if no content data)
@@ -1288,7 +1301,13 @@ async function captureBlocks(panel,hideEls,A4_W,isDark){
     const r=el.getBoundingClientRect();
     if(r.height<2||r.width<2||getComputedStyle(el).display==='none')continue;
     const canvas=await html2canvas(el,{scale:2,useCORS:true,allowTaint:true,scrollX:0,scrollY:0,windowWidth:A4_W,logging:false,backgroundColor:bg});
-    blocks.push({canvas,w:r.width,h:r.height,x:r.left-pr.left,small:r.height<70});
+    const links=[...el.querySelectorAll('a[href^="http"]')].map(a=>{
+      let ar=a.getBoundingClientRect();
+      const cell=a.closest('td,th');
+      if(cell){const cr=cell.getBoundingClientRect();const l=Math.max(ar.left,cr.left),t=Math.max(ar.top,cr.top),rr=Math.min(ar.right,cr.right),bb=Math.min(ar.bottom,cr.bottom);ar={left:l,top:t,width:rr-l,height:bb-t};}
+      return {x:ar.left-r.left,y:ar.top-r.top,w:ar.width,h:ar.height,url:a.href};
+    }).filter(l=>l.w>1&&l.h>1);
+    blocks.push({canvas,w:r.width,h:r.height,x:r.left-pr.left,small:r.height<70,links});
   }
   hideEls.forEach((e,i)=>e.style.display=od[i]);
   return {blocks,panelW:pr.width};
@@ -1308,10 +1327,19 @@ function makePdfFlow(pdf,o){
     f.y=o.MARGIN;f.open=true;
   }
   function place(canvas,x,y,w,h){pdf.addImage(canvas.toDataURL('image/jpeg',0.92),'JPEG',x,y,w,h,undefined,'FAST');}
+  // Invisible clickable areas over the picture, so post links stay clickable in the PDF
+  function addLinks(b,k,x,y,s0,s1){
+    (b.links||[]).forEach(l=>{
+      let ly=l.y*k,lh=l.h*k;
+      if(s0!=null){if(ly+lh<=s0||ly>=s1)return;const t=Math.max(ly,s0),e=Math.min(ly+lh,s1);ly=t;lh=e-t;ly-=s0;}
+      if(lh<=0)return;
+      pdf.link(x+l.x*k,y+ly,l.w*k,lh,{url:l.url});
+    });
+  }
   function draw(b,k,xoff){
     const hmm=b.h*k,wmm=b.w*k,x=o.MARGIN+xoff+b.x*k;
-    if(hmm<=bottom-f.y){place(b.canvas,x,f.y,wmm,hmm);f.y+=hmm+GAP;return;}
-    if(hmm<=bottom-o.MARGIN){newPage();place(b.canvas,x,f.y,wmm,hmm);f.y+=hmm+GAP;return;}
+    if(hmm<=bottom-f.y){place(b.canvas,x,f.y,wmm,hmm);addLinks(b,k,x,f.y);f.y+=hmm+GAP;return;}
+    if(hmm<=bottom-o.MARGIN){newPage();place(b.canvas,x,f.y,wmm,hmm);addLinks(b,k,x,f.y);f.y+=hmm+GAP;return;}
     // taller than one page: slice it
     const pxPerMm=b.canvas.height/hmm;let srcY=0;
     if(bottom-f.y<25)newPage();
@@ -1321,6 +1349,7 @@ function makePdfFlow(pdf,o){
       const sl=document.createElement('canvas');sl.width=b.canvas.width;sl.height=slicePx;
       sl.getContext('2d').drawImage(b.canvas,0,srcY,b.canvas.width,slicePx,0,0,b.canvas.width,slicePx);
       place(sl,x,f.y,wmm,slicePx/pxPerMm);
+      addLinks(b,k,x,f.y,srcY/pxPerMm,(srcY+slicePx)/pxPerMm);
       srcY+=slicePx;f.y+=slicePx/pxPerMm+GAP;
       if(srcY<b.canvas.height)newPage();
     }
