@@ -612,7 +612,7 @@ function init(){
   const urlBrandRaw=getURLBrandParam();
   let lockedBrand=null;
   if(urlBrandRaw){
-    const norm=s=>s.toLowerCase().trim();
+    const norm=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
     lockedBrand=allBrands.find(b=>norm(b)===norm(urlBrandRaw))||null;
   }
 
@@ -1649,6 +1649,17 @@ function sanitizeIndustry(){
   RAW_ORGANIC.forEach(r=>{ if(!VALID.has(r.industry)) r.industry=pick(r.brand)||fromOther(r.brand)||'OTHER INDUSTRY'; });
 }
 
+// Brand names differ between the sheet feed and data.json only by extra spaces or capitals
+// (e.g. "Grande Centre Point  Pattaya" vs "Grande Centre Point Pattaya"). Merge them into one brand.
+const BRAND_CANON={};
+function canonRow(r){
+  if(!r||r.brand==null)return r;
+  const clean=String(r.brand).replace(/\s+/g,' ').trim(), k=clean.toLowerCase();
+  if(!BRAND_CANON[k])BRAND_CANON[k]=clean;
+  r.brand=BRAND_CANON[k];
+  return r;
+}
+function canonAll(){[RAW_ORGANIC,RAW_CONTENT,RAW_SUMMARY,RAW_PAID].forEach(a=>a.forEach(canonRow));}
 async function loadData(){
   const overlay=document.getElementById('dataLoading');
   const sub=document.getElementById('dataLoadingSub');
@@ -1664,6 +1675,7 @@ async function loadData(){
       RAW_CONTENT=Array.isArray(d.content)?d.content:[];
       RAW_SUMMARY=Array.isArray(d.summary)?d.summary:[];
       RAW_PAID   =Array.isArray(d.paid)?d.paid:[];
+      canonAll();
       // Fill gaps: add organic rows that data.json has but the live sheet feed does not (live feed always wins)
       try{
         const fr=await fetch('data.json?t='+Date.now());
@@ -1671,6 +1683,7 @@ async function loadData(){
           const fd=await fr.json();
           const have=new Set(RAW_ORGANIC.map(r=>r.month+'|'+String(r.brand).trim().toLowerCase()+'|'+r.platform));
           (Array.isArray(fd.organic)?fd.organic:[]).forEach(r=>{
+            canonRow(r);
             if(!have.has(r.month+'|'+String(r.brand).trim().toLowerCase()+'|'+r.platform)) RAW_ORGANIC.push(r);
           });
         }
@@ -1692,6 +1705,7 @@ async function loadData(){
       RAW_CONTENT=Array.isArray(d.content)?d.content:[];
       RAW_SUMMARY=Array.isArray(d.summary)?d.summary:[];
       RAW_PAID   =Array.isArray(d.paid)?d.paid:[];
+      canonAll();
       sanitizeIndustry();
       if(sub) sub.textContent='Data loaded — '+RAW_ORGANIC.length+' organic, '+RAW_PAID.length+' paid rows';
     }catch(err){
